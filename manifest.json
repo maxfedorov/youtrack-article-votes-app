@@ -1,0 +1,42 @@
+{
+  "name": "article-votes",
+  "title": "Article Votes",
+  "description": "Upvote and downvote knowledge base articles, and see the highest rated ones per project.",
+  "$schema": "https://json.schemastore.org/youtrack-app.json",
+  "vendor": {
+    "name": "Maksim Fedorov",
+    "url": "https://github.com/maxfedorov"
+  },
+  "icon": "icon.svg",
+  "minYouTrackVersion": "2026.2.0",
+  "widgets": [
+    {
+      "key": "article-votes",
+      "name": "Article Votes",
+      "indexPath": "article-votes/index.html",
+      "extensionPoint": "ARTICLE_BELOW_SUMMARY",
+      "description": "Upvote or downvote this article",
+      "permissions": [
+        "READ_ARTICLE"
+      ],
+      "expectedDimensions": {
+        "width": 200,
+        "height": 44
+      }
+    },
+    {
+      "key": "top-articles",
+      "name": "Top Articles",
+      "indexPath": "top-articles/index.html",
+      "extensionPoint": "PROJECT_TAB",
+      "description": "Project articles ranked by rating",
+      "permissions": [
+        "READ_PROJECT"
+      ],
+      "expectedDimensions": {
+        "width": 800,
+        "height": 520
+      }
+    }
+  ]
+}

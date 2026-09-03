@@ -1,0 +1,25 @@
+{
+  "entityTypeExtensions": [
+    {
+      "entityType": "Article",
+      "properties": {
+        "votes": {
+          "type": "string",
+          "description": "JSON map of voter ring ID to direction (1 or -1). Never sent to a client."
+        },
+        "voteUp": {
+          "type": "integer",
+          "description": "Number of upvotes, derived from votes."
+        },
+        "voteDown": {
+          "type": "integer",
+          "description": "Number of downvotes, derived from votes."
+        },
+        "hasVotes": {
+          "type": "string",
+          "description": "Set to 'true' while the article has at least one vote, so findByExtensionProperties can list candidates for the rating tab."
+        }
+      }
+    }
+  ]
+}

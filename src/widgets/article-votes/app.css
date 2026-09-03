@@ -1,0 +1,48 @@
+/* One row, nothing else: the widget sits directly under the article title and should read as part
+   of it rather than as a panel of its own. */
+.votes {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ring-unit) / 2);
+}
+
+/* The caret asset carries no `fill`, unlike the chevrons, so the colour has to be handed to it
+   here — without this it paints black and ignores both the theme and the pressed state. The size is
+   set here too, because Ring's own icon sizing wins over the asset's intrinsic 20px. */
+.arrow svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+/* @jetbrains/icons ships a caret pointing down but none pointing up, so the upvote reuses the same
+   glyph rotated — which is also what keeps the two arrows exactly symmetrical. */
+.arrow-up svg {
+  transform: rotate(180deg);
+}
+
+/* The rating is the number a reader looks for, so it takes the top step of Ring's type scale — h1,
+   24/bold with a 28px line, which is also the height of the arrow buttons beside it. The min-width
+   holds room for two digits and a sign, so the arrows do not shift as the score changes. */
+.score {
+  min-width: calc(var(--ring-unit) * 4);
+  text-align: center;
+  font-size: 24px;
+  font-weight: bold;
+  line-height: 28px;
+  color: var(--ring-text-color);
+}
+
+/* A negative rating is information, not an error, so it recedes instead of turning red. */
+.score-negative {
+  color: var(--ring-secondary-color);
+}
+
+/* "No votes" is a caption, not a rating, so it drops to body size and to secondary text colour. */
+.score-empty {
+  color: var(--ring-secondary-color);
+  font-size: var(--ring-font-size);
+  font-weight: normal;
+  line-height: var(--ring-line-height);
+  white-space: nowrap;
+}

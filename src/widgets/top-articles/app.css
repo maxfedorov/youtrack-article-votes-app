@@ -1,0 +1,72 @@
+/* A project tab is a page, so it carries its own padding — nothing outside the iframe supplies it.
+   Four units is what YouTrack insets its own project pages by, so the heading lines up with the
+   project title on the tabs either side of this one. */
+.page {
+  padding: calc(var(--ring-unit) * 4);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: calc(var(--ring-unit) * 2);
+  margin-bottom: calc(var(--ring-unit) * 2);
+}
+
+/* The heading and its count belong together, so they sit closer than either sits to the button. */
+.titles {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--ring-unit) / 2);
+}
+
+/* The order toggle and the refresh button read as one control cluster, so they sit together at the
+   end of the header rather than being spread across it. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--ring-unit) * 1.5);
+}
+
+/* Wide enough for a readable ID such as DEMO-A-123 without wrapping it. */
+.cell-id {
+  width: calc(var(--ring-unit) * 13);
+  white-space: nowrap;
+}
+
+/* Ring clips an overlong cell with an ellipsis, so these two get the width their widest realistic
+   content needs: a two-digit rating, and a breakdown like "12 up · 0 down". */
+.cell-rating {
+  width: calc(var(--ring-unit) * 10);
+  white-space: nowrap;
+}
+
+.cell-votes {
+  width: calc(var(--ring-unit) * 18);
+  white-space: nowrap;
+}
+
+/* A summary can be arbitrarily long, and the table widens to fit it — far enough that the rating
+   columns leave the page. Capping the link is what bounds the column: the cell can never ask for
+   more than this, so the title truncates and the numbers keep their place. Ring sizes its header
+   row from its own stylesheet, so constraining the link is more reliable here than a table-layout
+   rule. The full text stays available as the link's tooltip. */
+.cell-article a {
+  display: block;
+  max-width: 42ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The rating is the point of the table, so it is the one number set in the primary text colour. */
+.rating {
+  color: var(--ring-text-color);
+  font-weight: bold;
+}
+
+.placeholder {
+  display: flex;
+  justify-content: center;
+  padding: calc(var(--ring-unit) * 4);
+}
