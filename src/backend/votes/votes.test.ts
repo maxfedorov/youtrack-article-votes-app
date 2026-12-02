@@ -7,6 +7,8 @@ import {run, test} from '../tests/harness';
 import {
   applyVote,
   myVoteOf,
+  rankOrderOf,
+  rankRows,
   parseVotes,
   readTally,
   stateOf,
@@ -188,6 +190,41 @@ test('readTally can reuse a map the caller already parsed', () => {
   assert.deepEqual(readTally({}, {u1: 1, u2: 1}), {up: 2, down: 0});
   // Aggregates still win when they were written.
   assert.deepEqual(readTally({voteUp: 5, voteDown: 1}, {u1: 1}), {up: 5, down: 1});
+});
+
+// --- ranking -----------------------------------------------------------------
+
+type Ranked = {id: string; up: number; down: number; score: number; updated: number};
+
+function row(id: string, up: number, down: number, updated = 0): Ranked {
+  return {id, up, down, score: up - down, updated};
+}
+
+function ids(rows: Ranked[]): string[] {
+  return rows.map(r => r.id);
+}
+
+test('an unknown order ranks best-first', () => {
+  assert.equal(rankOrderOf(undefined), 'desc');
+  assert.equal(rankOrderOf('ASC'), 'desc');
+  assert.equal(rankOrderOf('asc '), 'desc');
+  assert.equal(rankOrderOf('asc'), 'asc');
+  assert.equal(rankOrderOf('votes'), 'votes');
+});
+
+test('best-first breaks a tie by the clearer verdict, then by recency', () => {
+  const rows = [row('contested', 20, 10), row('stale', 10, 0, 1), row('fresh', 10, 0, 2), row('low', 1, 0)];
+  assert.deepEqual(ids(rankRows(rows, 'desc')), ['fresh', 'stale', 'contested', 'low']);
+});
+
+test('worst-first breaks a tie by the clearer verdict', () => {
+  const rows = [row('contested', 10, 20), row('clear', 0, 10), row('top', 5, 0)];
+  assert.deepEqual(ids(rankRows(rows, 'asc')), ['clear', 'contested', 'top']);
+});
+
+test('most-voted ranks by total, then by rating', () => {
+  const rows = [row('loved', 20, 0), row('split', 30, 30), row('quiet', 1, 0), row('liked', 15, 5)];
+  assert.deepEqual(ids(rankRows(rows, 'votes')), ['split', 'loved', 'liked', 'quiet']);
 });
 
 run('vote arithmetic and storage');

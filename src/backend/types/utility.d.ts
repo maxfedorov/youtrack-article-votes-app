@@ -13,10 +13,17 @@
  * // Generated API client method
  * api.global.create: (body: CreateBody, query?: Partial<{}>) => Promise<Response>
  */
-export type ExtractRPCFromHandler<T> = T extends (
-  ctx: CtxPost<infer Body, infer Res, infer Query, string> | CtxPut<infer Body, infer Res, infer Query, string>
-) => void
-  ? (body: Body, query?: Partial<Query>) => Promise<Res>
-  : T extends (ctx: CtxGet<infer Res, infer Query, string> | CtxDelete<infer Res, infer Query, string>) => void
-    ? (query?: Partial<Query>) => Promise<Res>
-    : never;
+export type ExtractRPCFromHandler<T> = T extends (ctx: infer C) => void
+  ? C extends {
+      request: {json: () => infer Body; query: infer Query};
+      response: {json: (object: infer Res) => void};
+    }
+    // GET and DELETE contexts type the body as `never`; POST and PUT carry a real one. Matching on
+    // the request and response members, rather than on `CtxGet<…, string>`, keeps the extraction
+    // working for scoped handlers: `string` is not a valid scope argument, and a union of every
+    // scope's context is not assignable to one scope's, so the old form resolved to `never`.
+    ? [Body] extends [never]
+      ? (query?: Partial<Query>) => Promise<Res>
+      : (body: Body, query?: Partial<Query>) => Promise<Res>
+    : never
+  : never;

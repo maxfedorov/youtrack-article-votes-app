@@ -1,7 +1,6 @@
 import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
 import Button from '@jetbrains/ring-ui-built/components/button/button';
 import LoaderInline from '@jetbrains/ring-ui-built/components/loader-inline/loader-inline';
-import {ControlsHeight, ControlsHeightContext} from '@jetbrains/ring-ui-built/components/global/controls-height';
 import caretIcon from '@jetbrains/icons/caret-down-20px';
 
 import {createApi} from '@/api';
@@ -30,7 +29,8 @@ function count(value: number, noun: string): string {
 
 /** The breakdown behind the single number, which is the one place either side is spelled out. */
 function breakdown(state: VoteState): string {
-  return `${count(state.up, 'upvote')} · ${count(state.down, 'downvote')}`;
+  const share = Math.round((state.up / (state.up + state.down)) * 100);
+  return `${count(state.up, 'upvote')} · ${count(state.down, 'downvote')} · ${share}% found it helpful`;
 }
 
 function hint(state: VoteState, direction: Direction): string {
@@ -46,12 +46,18 @@ function hint(state: VoteState, direction: Direction): string {
 const AppComponent: React.FunctionComponent = () => {
   const [state, setState] = useState<VoteState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const row = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.article.votes.GET()
       .then(setState)
-      .catch(() => host.alert('Could not load the article rating.', 'error'));
+      .catch(() => {
+        // Without this the loader would spin for good. The alert says what happened; the row
+        // itself says only that there is nothing to show.
+        setFailed(true);
+        host.alert('Could not load the article rating.', 'error');
+      });
   }, []);
 
   // The manifest asks for a row-sized iframe, but the host is free to give more; reporting what was
@@ -90,7 +96,7 @@ const AppComponent: React.FunctionComponent = () => {
   if (!state) {
     return (
       <div className="votes">
-        <LoaderInline/>
+        {failed ? <span className="score score-empty">{'Rating unavailable'}</span> : <LoaderInline/>}
       </div>
     );
   }
@@ -100,47 +106,43 @@ const AppComponent: React.FunctionComponent = () => {
   const rated = state.up + state.down > 0;
 
   return (
-    // Ring's controls come in two heights, 24 and 28; M is the larger of them and is stated here
-    // rather than inherited, so the whole widget is pinned to one height.
-    <ControlsHeightContext.Provider value={ControlsHeight.M}>
-      <div className="votes" ref={row}>
-        {/* Solid carets rather than chevrons: at this size a stroked chevron reads as decoration,
-            and the arrows are the control. The up one is the same asset turned over, so the pair
-            cannot drift apart in weight. */}
-        <Button
-          ghost
-          className="arrow arrow-up"
-          icon={caretIcon}
-          active={state.myVote === 1}
-          disabled={!state.canVote || busy}
-          title={hint(state, 1)}
-          aria-label={hint(state, 1)}
-          onClick={() => cast(1)}
-        />
-        {/* A native tooltip rather than Ring UI's: the widget is one row tall, and anything it
-            draws below the number is cut off at the edge of the frame. */}
-        {rated ? (
-          <span
-            className={state.score < 0 ? 'score score-negative' : 'score'}
-            title={breakdown(state)}
-          >{state.score}</span>
-        ) : (
-          <span className="score score-empty" title="Nobody has voted on this article yet">
-            {'No votes'}
-          </span>
-        )}
-        <Button
-          ghost
-          className="arrow"
-          icon={caretIcon}
-          active={state.myVote === -1}
-          disabled={!state.canVote || busy}
-          title={hint(state, -1)}
-          aria-label={hint(state, -1)}
-          onClick={() => cast(-1)}
-        />
-      </div>
-    </ControlsHeightContext.Provider>
+    <div className="votes" ref={row}>
+      {/* Solid carets rather than chevrons: at this size a stroked chevron reads as decoration,
+          and the arrows are the control. The up one is the same asset turned over, so the pair
+          cannot drift apart in weight. */}
+      <Button
+        ghost
+        className="arrow arrow-up"
+        icon={caretIcon}
+        active={state.myVote === 1}
+        disabled={!state.canVote || busy}
+        title={hint(state, 1)}
+        aria-label={hint(state, 1)}
+        onClick={() => cast(1)}
+      />
+      {/* A native tooltip rather than Ring UI's: the widget is one row tall, and anything it
+          draws below the number is cut off at the edge of the frame. */}
+      {rated ? (
+        <span
+          className={state.score < 0 ? 'score score-negative' : 'score'}
+          title={breakdown(state)}
+        >{state.score}</span>
+      ) : (
+        <span className="score score-empty" title="Nobody has voted on this article yet">
+          {'No votes'}
+        </span>
+      )}
+      <Button
+        ghost
+        className="arrow"
+        icon={caretIcon}
+        active={state.myVote === -1}
+        disabled={!state.canVote || busy}
+        title={hint(state, -1)}
+        aria-label={hint(state, -1)}
+        onClick={() => cast(-1)}
+      />
+    </div>
   );
 };
 

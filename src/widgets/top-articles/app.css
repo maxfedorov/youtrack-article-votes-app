@@ -31,6 +31,7 @@
 /* Wide enough for a readable ID such as DEMO-A-123 without wrapping it. */
 .cell-id {
   width: calc(var(--ring-unit) * 13);
+  min-width: calc(var(--ring-unit) * 13);
   white-space: nowrap;
 }
 
@@ -38,12 +39,28 @@
    content needs: a two-digit rating, and a breakdown like "12 up · 0 down". */
 .cell-rating {
   width: calc(var(--ring-unit) * 10);
+  min-width: calc(var(--ring-unit) * 10);
+  white-space: nowrap;
+}
+
+/* Fits "100%". */
+.cell-helpful {
+  width: calc(var(--ring-unit) * 10);
+  min-width: calc(var(--ring-unit) * 10);
   white-space: nowrap;
 }
 
 .cell-votes {
   width: calc(var(--ring-unit) * 18);
+  min-width: calc(var(--ring-unit) * 18);
   white-space: nowrap;
+}
+
+/* The title column takes whatever width is left, so the numbers sit together at the right edge
+   instead of being spread across the page. The fixed columns carry a min-width as well, or this
+   would squeeze them below their content. */
+.cell-article {
+  width: 100%;
 }
 
 /* A summary can be arbitrarily long, and the table widens to fit it — far enough that the rating
@@ -63,6 +80,16 @@
 .rating {
   color: var(--ring-text-color);
   font-weight: bold;
+}
+
+/* Negative is information, not an error — the same treatment the article widget gives it. */
+.rating-negative {
+  color: var(--ring-secondary-color);
+}
+
+/* The pager continues the table, so it sits right under it rather than at the page's far edge. */
+.pager {
+  margin-top: calc(var(--ring-unit) * 2);
 }
 
 .placeholder {

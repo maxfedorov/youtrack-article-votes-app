@@ -1,9 +1,10 @@
-import React, {memo, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import Button from '@jetbrains/ring-ui-built/components/button/button';
 import ButtonGroup from '@jetbrains/ring-ui-built/components/button-group/button-group';
 import Heading, {Levels} from '@jetbrains/ring-ui-built/components/heading/heading';
 import Link from '@jetbrains/ring-ui-built/components/link/link';
 import LoaderInline from '@jetbrains/ring-ui-built/components/loader-inline/loader-inline';
+import Pager from '@jetbrains/ring-ui-built/components/pager/pager';
 import Selection from '@jetbrains/ring-ui-built/components/table/selection';
 import Table from '@jetbrains/ring-ui-built/components/table/table';
 import Text from '@jetbrains/ring-ui-built/components/text/text';
@@ -14,51 +15,52 @@ import {createApi} from '@/api';
 const host = await YTApp.register();
 const api = createApi(host);
 
-/** How many rows the tab displays. */
+/** Rows on one page of the table. */
 const PAGE_SIZE = 20;
-/**
- * How many the backend is asked for. The extra rows are spares: an article can be removed, or stop
- * being readable, between the ranking and the moment its title is fetched, and a spare then keeps
- * the page full instead of leaving a hole in it.
- */
-const CANDIDATE_SIZE = 30;
 
-/** Which end of the ranking the tab is showing. */
-type Order = 'desc' | 'asc';
+/** Which ranking the tab is showing. */
+type Order = 'desc' | 'asc' | 'votes';
 
 /**
- * Both ends are useful, and for different reasons: the top is what to point a reader at, the bottom
- * is what to go and rewrite. The backend ranks either way, so this is a query parameter, not a
- * second endpoint.
+ * Each answers a different question: the top is what to point a reader at, the bottom is what to go
+ * and rewrite, and the most-voted list is what people actually read, whatever they thought of it.
+ * The backend ranks all three, so this is a query parameter, not three endpoints.
  */
 const ORDERS: {id: Order; label: string; hint: string}[] = [
   {id: 'desc', label: 'Highest rated', hint: 'Best rated first'},
-  {id: 'asc', label: 'Lowest rated', hint: 'Worst rated first'}
+  {id: 'asc', label: 'Lowest rated', hint: 'Worst rated first: the articles to rewrite'},
+  {id: 'votes', label: 'Most voted', hint: 'Most votes first, whatever the verdict'}
 ];
 
-/** Widgets are served from their own origin, so the YouTrack base URL comes from the referrer. */
-const youtrackUrl = document.referrer.split(/\/(issue|articles|dashboard|admin|projects|users|settings)/)[0];
+/**
+ * Widgets are served from their own origin, so links need the YouTrack base URL. The host hands it
+ * over, context path included; the referrer is only the fallback for a host that does not.
+ */
+const youtrackUrl = (YTApp.baseUrl || document.referrer.split(/\/(issue|articles|dashboard|admin|projects|users|settings)/)[0])
+  .replace(/\/$/, '');
 
 type RatedArticle = Awaited<ReturnType<typeof api.project.top.GET>>['articles'][number];
 
+type Title = {idReadable: string; summary: string};
+
 /** A ranked article once its title has been resolved through the REST API. */
-type Row = RatedArticle & {idReadable: string; summary: string};
+type Row = RatedArticle & Title;
 
 /**
  * Reads the title of one ranked article. The backend returns nothing but an ID and numbers, so the
  * display text is fetched with the reader's own credentials — an article they may not read answers
  * 404 here and drops out of the list.
  */
-async function resolveTitle(rated: RatedArticle): Promise<Row | null> {
+async function fetchTitle(articleId: string): Promise<Title | null> {
   try {
-    const article = await host.fetchYouTrack(`articles/${rated.articleId}`, {
+    const article = await host.fetchYouTrack(`articles/${articleId}`, {
       query: {fields: 'idReadable,summary'}
     }) as {idReadable?: string; summary?: string} | null;
 
     if (!article?.idReadable) {
       return null;
     }
-    return {...rated, idReadable: article.idReadable, summary: article.summary || article.idReadable};
+    return {idReadable: article.idReadable, summary: article.summary || article.idReadable};
   } catch {
     // Removed, or no longer readable, since the ranking was computed.
     return null;
@@ -66,29 +68,32 @@ async function resolveTitle(rated: RatedArticle): Promise<Row | null> {
 }
 
 /**
- * Resolves titles a page at a time, in parallel, reaching for the spare candidates only when
- * something dropped out — so the common case is exactly one round of `PAGE_SIZE` requests.
+ * Resolves the titles of one page in parallel. Titles already seen come from the cache, so paging
+ * back, or switching to an order already viewed, fetches only what is new. The backend has already
+ * dropped what the reader may not open, so a row goes missing here only if its article was removed
+ * since the ranking was computed.
  */
-async function resolveRows(candidates: RatedArticle[]): Promise<Row[]> {
-  const rows: Row[] = [];
-  let next = 0;
-
-  while (rows.length < PAGE_SIZE && next < candidates.length) {
-    const batch = candidates.slice(next, next + (PAGE_SIZE - rows.length));
-    next += batch.length;
-    const resolved = await Promise.all(batch.map(resolveTitle));
-    resolved.forEach(row => {
-      if (row) {
-        rows.push(row);
-      }
-    });
-  }
-
-  return rows;
+async function resolveRows(ranked: RatedArticle[], cache: Map<string, Title | null>): Promise<Row[]> {
+  const titles = await Promise.all(ranked.map(async rated => {
+    if (!cache.has(rated.articleId)) {
+      cache.set(rated.articleId, await fetchTitle(rated.articleId));
+    }
+    return cache.get(rated.articleId) ?? null;
+  }));
+  return ranked.flatMap((rated, i) => {
+    const title = titles[i];
+    return title ? [{...rated, ...title}] : [];
+  });
 }
 
 function articleUrl(row: Row): string {
   return `${youtrackUrl}/articles/${row.idReadable}`;
+}
+
+/** Share of the votes that are upvotes, the number a reader compares across rows of any size. */
+function helpful(row: Row): string {
+  const total = row.up + row.down;
+  return total === 0 ? '—' : `${Math.round((row.up / total) * 100)}%`;
 }
 
 /**
@@ -102,41 +107,54 @@ function breakdown(row: Row): string {
   return `${row.up} up · ${row.down} down`;
 }
 
-function subtitle(total: number, shown: number): string {
+function subtitle(total: number): string {
   if (total === 0) {
     return 'Nobody has voted on an article in this project yet.';
   }
-  const voted = `${total} voted article${total === 1 ? '' : 's'}`;
-  // Which end is on display is the toggle's job to say, so the count stays neutral about it.
-  return shown < total ? `Showing ${shown} of ${voted}` : voted;
+  // Which ranking is on display is the toggle's job to say, so the count stays neutral about it.
+  return `${total} voted article${total === 1 ? '' : 's'}`;
 }
 
+type Ranking = {rows: Row[]; total: number};
+
 const AppComponent: React.FunctionComponent = () => {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [ranking, setRanking] = useState<Ranking | null>(null);
+  const [loading, setLoading] = useState(true);
   const [order, setOrder] = useState<Order>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  // Bumped by the refresh button. Part of the effect's dependencies, so a refresh is just a rerun.
+  const [revision, setRevision] = useState(0);
+  const titles = useRef(new Map<string, Title | null>());
   const page = useRef<HTMLDivElement>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const top = await api.project.top.GET({limit: String(CANDIDATE_SIZE), order});
-      setTotal(top.total);
-      setRows(await resolveRows(top.articles));
-    } catch {
-      host.alert('Could not load the article rating.', 'error');
-      setRows(current => current ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, [order]);
-
-  // `load` swallows its own failures, so there is nothing here left to reject. It changes identity
-  // with the chosen order, which is what reloads the list when the toggle is flipped.
+  // The effect only reads; every state change it makes happens after an await. A request that is
+  // overtaken — the order flipped again before the first answer came back — is discarded rather
+  // than allowed to paint the wrong ranking over the right one.
   useEffect(() => {
-    load();
-  }, [load]);
+    let current = true;
+    const offset = (currentPage - 1) * PAGE_SIZE;
+    api.project.top.GET({limit: String(PAGE_SIZE), offset: String(offset), order})
+      .then(async top => {
+        const rows = await resolveRows(top.articles, titles.current);
+        if (current) {
+          setRanking({rows, total: top.total});
+        }
+      })
+      .catch(() => {
+        if (current) {
+          host.alert('Could not load the article rating.', 'error');
+          setRanking(previous => previous ?? {rows: [], total: 0});
+        }
+      })
+      .finally(() => {
+        if (current) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      current = false;
+    };
+  }, [order, currentPage, revision]);
 
   // The tab gets the height the manifest asked for; reporting the rendered height lets a long list
   // use the page instead of scrolling inside a fixed box.
@@ -151,7 +169,30 @@ const AppComponent: React.FunctionComponent = () => {
         host.reportWidgetSize({width: element.clientWidth, height});
       }
     }
-  }, [rows]);
+  }, [ranking]);
+
+  const chooseOrder = (next: Order) => {
+    if (next !== order) {
+      setLoading(true);
+      setCurrentPage(1);
+      setOrder(next);
+    }
+  };
+
+  const refresh = () => {
+    // A vote cast since the last load may have changed what is readable, and titles may have been
+    // edited, so a refresh starts from an empty cache.
+    titles.current.clear();
+    setLoading(true);
+    setRevision(value => value + 1);
+  };
+
+  const openPage = (next: number) => {
+    if (next !== currentPage) {
+      setLoading(true);
+      setCurrentPage(next);
+    }
+  };
 
   const columns = useMemo(() => [
     {
@@ -175,7 +216,15 @@ const AppComponent: React.FunctionComponent = () => {
       title: 'Rating',
       rightAlign: true,
       className: 'cell-rating',
-      getValue: (row: Row) => <span className="rating">{row.score}</span>
+      // A negative rating is information, not an error: it recedes, as it does under the article.
+      getValue: (row: Row) => <span className={row.score < 0 ? 'rating rating-negative' : 'rating'}>{row.score}</span>
+    },
+    {
+      id: 'helpful',
+      title: 'Helpful',
+      rightAlign: true,
+      className: 'cell-helpful',
+      getValue: (row: Row) => <span title="Share of votes that are upvotes">{helpful(row)}</span>
     },
     {
       id: 'votes',
@@ -186,6 +235,8 @@ const AppComponent: React.FunctionComponent = () => {
     }
   ], []);
 
+  const rows = ranking?.rows;
+  const total = ranking?.total ?? 0;
   const selection = useMemo(
     () => new Selection<Row>({data: rows ?? [], getKey: row => row.articleId}),
     [rows]
@@ -196,7 +247,7 @@ const AppComponent: React.FunctionComponent = () => {
       <div className="header">
         <div className="titles">
           <Heading level={Levels.H2}>Article ratings</Heading>
-          <Text info>{subtitle(total, rows?.length ?? 0)}</Text>
+          <Text info>{subtitle(total)}</Text>
         </div>
         <div className="actions">
           <ButtonGroup>
@@ -206,7 +257,7 @@ const AppComponent: React.FunctionComponent = () => {
                 active={order === option.id}
                 disabled={loading}
                 title={option.hint}
-                onClick={() => setOrder(option.id)}
+                onClick={() => chooseOrder(option.id)}
               >{option.label}</Button>
             ))}
           </ButtonGroup>
@@ -215,16 +266,22 @@ const AppComponent: React.FunctionComponent = () => {
             loader={loading}
             disabled={loading}
             title="Refresh"
-            onClick={() => {
-              load();
-            }}
+            aria-label="Refresh"
+            onClick={refresh}
           />
         </div>
       </div>
 
-      {rows === null ? (
-        <div className="placeholder"><LoaderInline/></div>
-      ) : (
+      {rows === undefined && <div className="placeholder"><LoaderInline/></div>}
+
+      {/* A header row over nothing reads as a broken table, so an empty ranking says what to do. */}
+      {rows?.length === 0 && (
+        <div className="placeholder">
+          <Text info>{'Open any article in this project and use the arrows under its title to rate it.'}</Text>
+        </div>
+      )}
+
+      {!!rows?.length && (
         <Table
           data={rows}
           columns={columns}
@@ -233,11 +290,20 @@ const AppComponent: React.FunctionComponent = () => {
           getItemKey={row => row.articleId}
           loading={loading}
           draggable={false}
-          renderEmpty={() => (
-            <div className="placeholder">
-              <Text info>{'No votes yet'}</Text>
-            </div>
-          )}
+        />
+      )}
+
+      {/* Ring's own pager, the one YouTrack's tables use, so paging here works like paging there. */}
+      {total > PAGE_SIZE && (
+        <Pager
+          className="pager"
+          total={total}
+          currentPage={currentPage}
+          pageSize={PAGE_SIZE}
+          visiblePagesLimit={5}
+          disablePageSizeSelector
+          loader={loading}
+          onPageChange={openPage}
         />
       )}
     </div>

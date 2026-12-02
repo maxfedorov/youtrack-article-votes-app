@@ -186,3 +186,33 @@ export function voterId(user: {login?: string; ringId?: string} | undefined): st
   }
   return user.ringId;
 }
+
+/** The three ways the rating tab can rank a project's articles. */
+export type RankOrder = 'desc' | 'asc' | 'votes';
+
+/** Reads the `order` query parameter. Anything unrecognised ranks best-first. */
+export function rankOrderOf(raw: string | undefined): RankOrder {
+  return raw === 'asc' || raw === 'votes' ? raw : 'desc';
+}
+
+/** What ranking needs to know about an article. */
+export type RankedRow = VoteTally & {score: number; updated: number};
+
+/**
+ * Sorts in place. Rating first. Equal ratings go to the clearer verdict — the one with fewer votes
+ * against the side being ranked — so best-first puts a 10/0 article above a 20/10 one, and
+ * worst-first puts 0/10 above 10/20. By votes the total decides and the rating only breaks ties, so
+ * a 30/30 article sits above a 20/0 one: that list is "what people read", not "what people liked".
+ * Whatever the order, a stale tie never outranks a fresh one.
+ */
+export function rankRows<T extends RankedRow>(rows: T[], order: RankOrder): T[] {
+  const byRecency = (a: T, b: T) => b.updated - a.updated;
+  const total = (row: T) => row.up + row.down;
+  if (order === 'asc') {
+    return rows.sort((a, b) => (a.score - b.score) || (a.up - b.up) || byRecency(a, b));
+  }
+  if (order === 'votes') {
+    return rows.sort((a, b) => (total(b) - total(a)) || (b.score - a.score) || byRecency(a, b));
+  }
+  return rows.sort((a, b) => (b.score - a.score) || (a.down - b.down) || byRecency(a, b));
+}

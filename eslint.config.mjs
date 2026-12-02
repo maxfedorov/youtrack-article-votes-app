@@ -91,6 +91,13 @@ export default tseslint.config(
     }
   },
   {
+    // Fixtures are literal vote counts; naming each one would hide the case being tested.
+    files: ["src/**/*.test.ts"],
+    rules: {
+      "no-magic-numbers": "off",
+    }
+  },
+  {
     files: ["src/*.js"],
 
     languageOptions: {

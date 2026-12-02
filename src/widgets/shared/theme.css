@@ -1,0 +1,7 @@
+/* The iframe paints nothing by default, which shows as white under a dark YouTrack theme. */
+body {
+  margin: 0;
+  background-color: var(--ring-content-background-color);
+  color: var(--ring-text-color);
+  font-family: var(--ring-font-family);
+}

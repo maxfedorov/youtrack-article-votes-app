@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.app.json",
+  "include": [
+    "src/widgets",
+    "src/api",
+    "src/backend/types",
+    "@types"
+  ],
+  "compilerOptions": {
+    "types": [
+      "@jetbrains/youtrack-workflow-types/scripting-api",
+      "vite/client"
+    ]
+  }
+}
