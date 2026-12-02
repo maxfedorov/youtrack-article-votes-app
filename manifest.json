@@ -1,7 +1,7 @@
 {
   "name": "article-votes",
   "title": "Article Votes",
-  "description": "Upvote and downvote knowledge base articles, and see the highest rated ones per project.",
+  "description": "Let readers rate knowledge base articles with up and down arrows under the title, and see which articles help and which need rewriting. A Top Articles tab on each project ranks them as Highest rated, Lowest rated, Most voted or Trending.",
   "version": "1.2.0",
   "$schema": "https://json.schemastore.org/youtrack-app.json",
   "vendor": {
