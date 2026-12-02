@@ -41,6 +41,7 @@ declare global {
       voteUp?: number;
       voteDown?: number;
       hasVotes?: string;
+      voteTimes?: string;
     };
   
   /**

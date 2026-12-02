@@ -6,16 +6,21 @@ import assert from 'node:assert/strict';
 import {run, test} from '../tests/harness';
 import {
   applyVote,
+  applyVoteTime,
+  dayOf,
   myVoteOf,
   rankOrderOf,
   rankRows,
   parseVotes,
+  parseVoteTimes,
   readTally,
   stateOf,
   tally,
+  trendOf,
   voterId,
   writeVotes,
-  HAS_VOTES
+  HAS_VOTES,
+  TRENDING_HALF_LIFE_DAYS
 } from './votes';
 import type {VoteMap, VotesStore} from './votes';
 
@@ -103,18 +108,19 @@ test('a vote on top of a corrupted map still works', () => {
 
 test('writeVotes stores the map, both aggregates and the marker', () => {
   const store: VotesStore = {};
-  const counts = writeVotes(store, {u1: 1, u2: 1, u3: -1});
+  const counts = writeVotes(store, {u1: 1, u2: 1, u3: -1}, {u1: 100});
   assert.deepEqual(counts, {up: 2, down: 1});
   assert.equal(store.voteUp, 2);
   assert.equal(store.voteDown, 1);
   assert.equal(store.hasVotes, HAS_VOTES);
   assert.deepEqual(parseVotes(store.votes), {u1: 1, u2: 1, u3: -1});
+  assert.deepEqual(parseVoteTimes(store.voteTimes), {u1: 100});
 });
 
 test('writeVotes clears the marker when the last vote is withdrawn', () => {
   const store: VotesStore = {};
-  writeVotes(store, {u1: 1});
-  writeVotes(store, applyVote(parseVotes(store.votes), 'u1', 0));
+  writeVotes(store, {u1: 1}, {u1: 100});
+  writeVotes(store, applyVote(parseVotes(store.votes), 'u1', 0), {});
   assert.equal(store.hasVotes, '');
   assert.equal(store.voteUp, 0);
   assert.equal(store.voteDown, 0);
@@ -225,6 +231,70 @@ test('worst-first breaks a tie by the clearer verdict', () => {
 test('most-voted ranks by total, then by rating', () => {
   const rows = [row('loved', 20, 0), row('split', 30, 30), row('quiet', 1, 0), row('liked', 15, 5)];
   assert.deepEqual(ids(rankRows(rows, 'votes')), ['split', 'loved', 'liked', 'quiet']);
+});
+
+// --- vote dates and Trending ------------------------------------------------------
+
+const TODAY = 20000;
+
+test('dayOf counts whole days since 1970', () => {
+  assert.equal(dayOf(0), 0);
+  assert.equal(dayOf(86400000 - 1), 0);
+  assert.equal(dayOf(86400000 * 3 + 5), 3);
+});
+
+test('parseVoteTimes drops anything that is not a whole day', () => {
+  assert.deepEqual(parseVoteTimes(undefined), {});
+  assert.deepEqual(parseVoteTimes('not json'), {});
+  assert.deepEqual(parseVoteTimes('[1]'), {});
+  assert.deepEqual(parseVoteTimes('{"a":5,"b":"5","c":1.5,"d":-1,"":3}'), {a: 5});
+});
+
+test('a new vote is dated today', () => {
+  assert.deepEqual(applyVoteTime({}, {}, 'u1', 1, TODAY), {u1: TODAY});
+});
+
+test('repeating the vote already held keeps its date', () => {
+  assert.deepEqual(applyVoteTime({u1: 10}, {u1: 1}, 'u1', 1, TODAY), {u1: 10});
+});
+
+test('switching a vote dates it today', () => {
+  assert.deepEqual(applyVoteTime({u1: 10}, {u1: 1}, 'u1', -1, TODAY), {u1: TODAY});
+});
+
+test('a vote kept from before dates were stored is dated when it is next sent', () => {
+  assert.deepEqual(applyVoteTime({}, {u1: 1}, 'u1', 1, TODAY), {u1: TODAY});
+});
+
+test('withdrawing removes the date, and dates of absent voters are dropped', () => {
+  assert.deepEqual(applyVoteTime({u1: 10, u2: 11, gone: 3}, {u1: 1, u2: -1}, 'u1', 0, TODAY), {u2: 11});
+});
+
+test('a vote cast today counts in full, one a half-life old counts half', () => {
+  assert.equal(trendOf({u1: 1}, {u1: TODAY}, TODAY), 1);
+  assert.equal(trendOf({u1: 1}, {u1: TODAY - TRENDING_HALF_LIFE_DAYS}, TODAY), 0.5);
+  assert.equal(trendOf({u1: -1}, {u1: TODAY - 2 * TRENDING_HALF_LIFE_DAYS}, TODAY), -0.25);
+});
+
+test('recent downvotes pull the trend down', () => {
+  const map = {old1: 1, old2: 1, old3: 1, new1: -1, new2: -1} as VoteMap;
+  const times = {old1: TODAY - 365, old2: TODAY - 365, old3: TODAY - 365, new1: TODAY, new2: TODAY};
+  assert.ok(trendOf(map, times, TODAY) < 0);
+});
+
+test('undated votes do not count towards the trend', () => {
+  assert.equal(trendOf({u1: 1, u2: 1}, {u2: TODAY}, TODAY), 1);
+});
+
+test('trending ranks by trend, then by rating', () => {
+  const rows = [
+    {...row('steady', 30, 0), trend: 0.4},
+    {...row('rising', 5, 0), trend: 4.2},
+    {...row('tied-better', 9, 0), trend: 1},
+    {...row('tied', 3, 0), trend: 1}
+  ];
+  assert.deepEqual(ids(rankRows(rows, 'trending')), ['rising', 'tied-better', 'tied', 'steady']);
+  assert.equal(rankOrderOf('trending'), 'trending');
 });
 
 run('vote arithmetic and storage');

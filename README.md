@@ -49,8 +49,8 @@ Voter identities never leave the backend. The endpoints answer with counts and w
 vote; there is no endpoint, widget, tooltip or export that names a voter, and no "voted by" list to
 open. Trust in an article comes from its rating, not from recognising the names behind it.
 
-Mechanically, each article stores a map of voter → direction in the app's own storage, and the app's
-endpoints are the only readers of it. What they return is `{up, down, score, myVote}` — `myVote`
+Mechanically, each article stores a map of voter → direction, and a second map of voter → the day
+the vote was cast, in the app's own storage. The app's endpoints are the only readers of both. What they return is `{up, down, score, myVote}` — `myVote`
 being yours, computed from the map for you alone.
 
 Two things worth knowing:
@@ -70,16 +70,37 @@ share of votes that are upvotes (**Helpful**), and the up/down split behind it. 
 the ID and the title link to the article — the ID is what you quote in a conversation, the title is
 what you scan for.
 
-Three rankings, switched with one toggle:
+Four rankings, switched with one toggle:
 
 - **Highest rated** — what to point a reader at.
 - **Lowest rated** — what to go and rewrite. The articles readers disagreed with are the ones worth
   the editing time, and they are invisible in a list that only shows the top.
 - **Most voted** — what people actually read, whatever they thought of it. A 30/30 article sits
   above a 20/0 one here.
+- **Trending** — what readers like now, rather than what they liked once. See below.
 
 Equal ratings go to the clearer verdict, then to the more recently updated article: highest first, a
 10/0 article outranks a 20/10 one; lowest first, 0/10 comes before 10/20.
+
+### How Trending is calculated
+
+Trending is the rating with time decay. Every vote counts +1 or −1, as in the rating, and loses half
+its weight every 30 days:
+
+```
+trending = Σ direction × 0.5 ^ (age of the vote in days / 30)
+```
+
+A vote cast this week counts almost in full, one from a month ago counts half, and one from half a
+year ago next to nothing. So an article that was praised two years ago and has not been touched
+since slips out of Trending, while its place in Highest rated stays the same.
+
+- **Recent downvotes pull an article down**, exactly as in the rating. Trending is "what readers like
+  now", not "what is being voted on". Only articles whose decayed score is above zero are listed.
+- **Switching a vote dates it again**; sending the vote you already hold again does not, so
+  re-clicking cannot keep an article trending.
+- **Votes cast before 1.2.0 have no date** and do not count towards Trending. They still count in
+  every other ranking. Trending fills up as people vote.
 
 The list is filtered on the backend against each article's own visibility, so an article restricted
 to a group you are not in never reaches your browser — not even its title. Titles are then fetched
@@ -92,13 +113,14 @@ rather than everything the project has ever published.
 
 ## Storage, and what happens if the app is removed
 
-Votes live in the app's extension properties on each article: the voter map, the two counts derived
-from it, and a marker that makes voted articles indexable. Uninstalling the app discards them, the
+Votes live in the app's extension properties on each article: the voter map, the day each vote was
+cast, the two counts derived from the map, and a marker that makes voted articles indexable. Uninstalling the app discards them, the
 way it discards any app's data. Reinstalling starts from zero — there is no export, and votes are
 deliberately not YouTrack custom fields, so they are also not searchable or sortable through
 YouTrack's own query language.
 
-Each voter adds roughly thirty bytes to the article they voted on.
+Each voter adds a little under a hundred bytes to the article they voted on: their ID and vote, and
+their ID and the day of the vote.
 
 ## Requirements
 

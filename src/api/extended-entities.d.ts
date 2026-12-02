@@ -8,6 +8,7 @@ export type ArticleExtensionProperties = {
   voteUp?: number;
   voteDown?: number;
   hasVotes?: string;
+  voteTimes?: string;
 };
 
 /**

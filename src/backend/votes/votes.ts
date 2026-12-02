@@ -27,12 +27,21 @@ export type VoteState = {
   canVote: boolean;
 };
 
-/** The four extension properties this app declares on `Article`, as written. */
+/**
+ * Voter ring ID → the day their current vote was cast, in whole days since 1970. Kept beside the
+ * vote map rather than inside it, so a version that predates it still reads every vote. A day is
+ * all Trending needs, and it says less about the voter than a timestamp would. Never serialized to
+ * a client.
+ */
+export type VoteTimes = Record<string, number>;
+
+/** The five extension properties this app declares on `Article`, as written. */
 export type VotesStore = {
   votes?: string;
   voteUp?: number;
   voteDown?: number;
   hasVotes?: string;
+  voteTimes?: string;
 };
 
 /**
@@ -43,6 +52,7 @@ export type VotesStoreRead = {
   votes?: unknown;
   voteUp?: unknown;
   voteDown?: unknown;
+  voteTimes?: unknown;
 };
 
 /** The marker value `hasVotes` carries while an article has at least one vote. */
@@ -52,32 +62,105 @@ export function isVoteInput(value: unknown): value is VoteInput {
   return value === 1 || value === -1 || value === 0;
 }
 
+/** Parses a stored JSON object, or `null` for anything that is not one. */
+function parseObject(raw: unknown): Record<string, unknown> | null {
+  if (typeof raw !== 'string' || raw.length === 0) {
+    return null;
+  }
+  let decoded: unknown;
+  try {
+    decoded = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) {
+    return null;
+  }
+  return decoded as Record<string, unknown>;
+}
+
 /**
  * Reads the stored map, tolerating everything: absent, empty, not JSON, JSON that is not an
  * object, and entries whose direction is not ±1. Corrupted storage degrades to "nobody voted"
  * rather than to a 500 on every article view.
  */
 export function parseVotes(raw: unknown): VoteMap {
-  if (typeof raw !== 'string' || raw.length === 0) {
-    return {};
-  }
-  let decoded: unknown;
-  try {
-    decoded = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (typeof decoded !== 'object' || decoded === null || Array.isArray(decoded)) {
-    return {};
-  }
+  const decoded = parseObject(raw);
   const map: VoteMap = {};
-  Object.keys(decoded as Record<string, unknown>).forEach(ringId => {
-    const value = (decoded as Record<string, unknown>)[ringId];
-    if (ringId.length > 0 && (value === 1 || value === -1)) {
-      map[ringId] = value;
+  if (decoded) {
+    Object.keys(decoded).forEach(ringId => {
+      const value = decoded[ringId];
+      if (ringId.length > 0 && (value === 1 || value === -1)) {
+        map[ringId] = value;
+      }
+    });
+  }
+  return map;
+}
+
+/** Reads the stored vote days with the same tolerance: anything that is not a whole day is dropped. */
+export function parseVoteTimes(raw: unknown): VoteTimes {
+  const decoded = parseObject(raw);
+  const times: VoteTimes = {};
+  if (decoded) {
+    Object.keys(decoded).forEach(ringId => {
+      const value = decoded[ringId];
+      if (ringId.length > 0 && typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+        times[ringId] = value;
+      }
+    });
+  }
+  return times;
+}
+
+/** Whole days since 1970, the unit vote times are kept in. */
+export function dayOf(epochMillis: number): number {
+  const msPerDay = 86400000;
+  return Math.floor(epochMillis / msPerDay);
+}
+
+/**
+ * Returns the vote days after a vote, given the map as it was *before* the vote. A new or switched
+ * vote is dated today; a withdrawn one loses its date. Repeating the vote already held keeps the
+ * original date, so re-sending a vote cannot refresh its weight in Trending. Dates of voters no
+ * longer in the map are dropped, so the two maps cannot drift apart.
+ */
+export function applyVoteTime(times: VoteTimes, before: VoteMap, ringId: string, vote: VoteInput, today: number): VoteTimes {
+  const next: VoteTimes = {};
+  Object.keys(times).forEach(key => {
+    if (key !== ringId && before[key] !== undefined) {
+      next[key] = times[key];
     }
   });
-  return map;
+  if (vote !== 0) {
+    next[ringId] = before[ringId] === vote && times[ringId] !== undefined ? times[ringId] : today;
+  }
+  return next;
+}
+
+/**
+ * How many days it takes a vote to lose half its weight in Trending. A month suits a knowledge base:
+ * an article praised last week is still clearly trending, one praised half a year ago barely is.
+ */
+export const TRENDING_HALF_LIFE_DAYS = 30;
+
+/**
+ * The Trending score: every vote counts +1 or −1 as in the rating, multiplied by
+ * 0.5^(age in days / half-life). Recent downvotes therefore pull an article *down*, the same as in
+ * the rating — Trending is "what readers like now", not "what is being voted on". A vote with no
+ * date was cast before dates were kept, and counts as too old to matter.
+ */
+export function trendOf(map: VoteMap, times: VoteTimes, today: number): number {
+  const half = 0.5;
+  let trend = 0;
+  Object.keys(map).forEach(ringId => {
+    const day = times[ringId];
+    if (day !== undefined) {
+      const age = Math.max(0, today - day);
+      trend += map[ringId] * Math.pow(half, age / TRENDING_HALF_LIFE_DAYS);
+    }
+  });
+  return trend;
 }
 
 export function tally(map: VoteMap): VoteTally {
@@ -138,14 +221,19 @@ export function readVotes(store: VotesStoreRead): VoteMap {
   return parseVotes(store.votes);
 }
 
+export function readVoteTimes(store: VotesStoreRead): VoteTimes {
+  return parseVoteTimes(store.voteTimes);
+}
+
 /**
  * Persists a map and the aggregates derived from it in one place, so the two can never drift.
  * `hasVotes` is the marker `Article.findByExtensionProperties` matches on; it is cleared when the
  * last vote goes, which keeps the rating tab's candidate set to genuinely voted articles.
  */
-export function writeVotes(store: VotesStore, map: VoteMap): VoteTally {
+export function writeVotes(store: VotesStore, map: VoteMap, times: VoteTimes): VoteTally {
   const counts = tally(map);
   store.votes = JSON.stringify(map);
+  store.voteTimes = JSON.stringify(times);
   store.voteUp = counts.up;
   store.voteDown = counts.down;
   store.hasVotes = counts.up + counts.down > 0 ? HAS_VOTES : '';
@@ -187,22 +275,23 @@ export function voterId(user: {login?: string; ringId?: string} | undefined): st
   return user.ringId;
 }
 
-/** The three ways the rating tab can rank a project's articles. */
-export type RankOrder = 'desc' | 'asc' | 'votes';
+/** The four ways the rating tab can rank a project's articles. */
+export type RankOrder = 'desc' | 'asc' | 'votes' | 'trending';
 
 /** Reads the `order` query parameter. Anything unrecognised ranks best-first. */
 export function rankOrderOf(raw: string | undefined): RankOrder {
-  return raw === 'asc' || raw === 'votes' ? raw : 'desc';
+  return raw === 'asc' || raw === 'votes' || raw === 'trending' ? raw : 'desc';
 }
 
-/** What ranking needs to know about an article. */
-export type RankedRow = VoteTally & {score: number; updated: number};
+/** What ranking needs to know about an article. `trend` is only read by the Trending order. */
+export type RankedRow = VoteTally & {score: number; updated: number; trend?: number};
 
 /**
  * Sorts in place. Rating first. Equal ratings go to the clearer verdict — the one with fewer votes
  * against the side being ranked — so best-first puts a 10/0 article above a 20/10 one, and
  * worst-first puts 0/10 above 10/20. By votes the total decides and the rating only breaks ties, so
  * a 30/30 article sits above a 20/0 one: that list is "what people read", not "what people liked".
+ * Trending ranks by `trendOf` and lets the plain rating break ties.
  * Whatever the order, a stale tie never outranks a fresh one.
  */
 export function rankRows<T extends RankedRow>(rows: T[], order: RankOrder): T[] {
@@ -210,6 +299,9 @@ export function rankRows<T extends RankedRow>(rows: T[], order: RankOrder): T[] 
   const total = (row: T) => row.up + row.down;
   if (order === 'asc') {
     return rows.sort((a, b) => (a.score - b.score) || (a.up - b.up) || byRecency(a, b));
+  }
+  if (order === 'trending') {
+    return rows.sort((a, b) => ((b.trend ?? 0) - (a.trend ?? 0)) || (b.score - a.score) || byRecency(a, b));
   }
   if (order === 'votes') {
     return rows.sort((a, b) => (total(b) - total(a)) || (b.score - a.score) || byRecency(a, b));
