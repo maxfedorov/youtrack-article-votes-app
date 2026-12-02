@@ -27,11 +27,11 @@ type Order = 'desc' | 'asc' | 'votes' | 'trending';
  * trending is what readers like now rather than what they liked once. The backend ranks all four,
  * so this is a query parameter, not four endpoints.
  */
-const ORDERS: {id: Order; label: string; hint: string}[] = [
-  {id: 'desc', label: 'Highest rated', hint: 'Best rated first'},
-  {id: 'asc', label: 'Lowest rated', hint: 'Worst rated first: the articles to rewrite'},
-  {id: 'votes', label: 'Most voted', hint: 'Most votes first, whatever the verdict'},
-  {id: 'trending', label: 'Trending', hint: 'Recent votes count more: a vote loses half its weight every 30 days'}
+const ORDERS: {id: Order; label: string}[] = [
+  {id: 'desc', label: 'Highest rated'},
+  {id: 'asc', label: 'Lowest rated'},
+  {id: 'votes', label: 'Most voted'},
+  {id: 'trending', label: 'Trending'}
 ];
 
 /**
@@ -264,7 +264,6 @@ const AppComponent: React.FunctionComponent = () => {
                 key={option.id}
                 active={order === option.id}
                 disabled={loading}
-                title={option.hint}
                 onClick={() => chooseOrder(option.id)}
               >{option.label}</Button>
             ))}
