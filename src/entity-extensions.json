@@ -18,6 +18,11 @@
         "hasVotes": {
           "type": "string",
           "description": "Set to 'true' while the article has at least one vote, so findByExtensionProperties can list candidates for the rating tab."
+        },
+        "voteTimes": {
+          "type": "string",
+          "multi": false,
+          "description": "JSON map of voter ring ID to the day their current vote was cast, for the Trending ranking. Never sent to a client."
         }
       }
     }

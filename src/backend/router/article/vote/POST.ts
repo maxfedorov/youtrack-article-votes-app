@@ -1,6 +1,6 @@
 import {withPermissions} from '@jetbrains/youtrack-apps-tools/dx/runtime';
 
-import {applyVote, isVoteInput, readVotes, stateOf, voterId, writeVotes} from '../../../votes/votes';
+import {applyVote, applyVoteTime, dayOf, isVoteInput, readVotes, readVoteTimes, stateOf, voterId, writeVotes} from '../../../votes/votes';
 
 /**
  * @zod-to-schema
@@ -49,7 +49,9 @@ function handle(ctx: CtxPost<ArticleVotePOSTReq, ArticleVotePOSTRes, never, 'art
   }
 
   const props = ctx.article.extensionProperties;
-  const counts = writeVotes(props, applyVote(readVotes(props), ringId, vote));
+  const before = readVotes(props);
+  const times = applyVoteTime(readVoteTimes(props), before, ringId, vote, dayOf(Date.now()));
+  const counts = writeVotes(props, applyVote(before, ringId, vote), times);
 
   // Counts, not voters. YouTrack stamps every app log line with the caller, so an administrator
   // reading the app log can still infer who voted; what this line must not do is put a voter in a

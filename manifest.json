@@ -2,7 +2,7 @@
   "name": "article-votes",
   "title": "Article Votes",
   "description": "Upvote and downvote knowledge base articles, and see the highest rated ones per project.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "$schema": "https://json.schemastore.org/youtrack-app.json",
   "vendor": {
     "name": "Maksim Fedorov",

@@ -19,17 +19,19 @@ const api = createApi(host);
 const PAGE_SIZE = 20;
 
 /** Which ranking the tab is showing. */
-type Order = 'desc' | 'asc' | 'votes';
+type Order = 'desc' | 'asc' | 'votes' | 'trending';
 
 /**
  * Each answers a different question: the top is what to point a reader at, the bottom is what to go
- * and rewrite, and the most-voted list is what people actually read, whatever they thought of it.
- * The backend ranks all three, so this is a query parameter, not three endpoints.
+ * and rewrite, the most-voted list is what people actually read, whatever they thought of it, and
+ * trending is what readers like now rather than what they liked once. The backend ranks all four,
+ * so this is a query parameter, not four endpoints.
  */
-const ORDERS: {id: Order; label: string; hint: string}[] = [
-  {id: 'desc', label: 'Highest rated', hint: 'Best rated first'},
-  {id: 'asc', label: 'Lowest rated', hint: 'Worst rated first: the articles to rewrite'},
-  {id: 'votes', label: 'Most voted', hint: 'Most votes first, whatever the verdict'}
+const ORDERS: {id: Order; label: string}[] = [
+  {id: 'desc', label: 'Highest rated'},
+  {id: 'asc', label: 'Lowest rated'},
+  {id: 'votes', label: 'Most voted'},
+  {id: 'trending', label: 'Trending'}
 ];
 
 /**
@@ -107,12 +109,18 @@ function breakdown(row: Row): string {
   return `${row.up} up · ${row.down} down`;
 }
 
-function subtitle(total: number): string {
+function subtitle(total: number, order: Order): string {
   if (total === 0) {
-    return 'Nobody has voted on an article in this project yet.';
+    return order === 'trending'
+      ? 'No article here has been upvoted recently.'
+      : 'Nobody has voted on an article in this project yet.';
   }
-  // Which ranking is on display is the toggle's job to say, so the count stays neutral about it.
-  return `${total} voted article${total === 1 ? '' : 's'}`;
+  const plural = total === 1 ? '' : 's';
+  // Trending lists only part of the voted articles, so its count says which part. The other orders
+  // list them all, and which ranking is on display is the toggle's job to say.
+  return order === 'trending'
+    ? `${total} article${plural} upvoted recently`
+    : `${total} voted article${plural}`;
 }
 
 type Ranking = {rows: Row[]; total: number};
@@ -247,7 +255,7 @@ const AppComponent: React.FunctionComponent = () => {
       <div className="header">
         <div className="titles">
           <Heading level={Levels.H2}>Article ratings</Heading>
-          <Text info>{subtitle(total)}</Text>
+          <Text info>{subtitle(total, order)}</Text>
         </div>
         <div className="actions">
           <ButtonGroup>
@@ -256,7 +264,6 @@ const AppComponent: React.FunctionComponent = () => {
                 key={option.id}
                 active={order === option.id}
                 disabled={loading}
-                title={option.hint}
                 onClick={() => chooseOrder(option.id)}
               >{option.label}</Button>
             ))}
