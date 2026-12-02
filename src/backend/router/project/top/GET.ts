@@ -1,7 +1,7 @@
 import {Article} from '@jetbrains/youtrack-scripting-api/entities';
 import {withPermissions} from '@jetbrains/youtrack-apps-tools/dx/runtime';
 
-import {readTally, HAS_VOTES} from '../../../votes/votes';
+import {rankOrderOf, rankRows, readTally, HAS_VOTES} from '../../../votes/votes';
 import {canReadHiddenContent, canReadProjectArticles, isArticleVisibleToUser} from '../../../utils/visibility';
 
 // One row of the rating list. Nothing but an ID and numbers leaves the backend.
@@ -21,24 +21,27 @@ export type RatedArticle = {
 export type ProjectTopGETRes = {
   /** Already filtered to what the caller may read, and already ranked. */
   articles: RatedArticle[];
-  /** How many voted articles the caller can see in this project, before the limit. */
+  /** How many voted articles the caller can see in this project, before paging. */
   total: number;
 };
 
 export type ProjectTopQuery = {
-  /** How many rows to return. The widget overfetches so it can backfill unresolvable rows. */
+  /** How many rows to return: one page of the table. */
   limit: string;
+  /** How many ranked rows to skip, so the table can open any page of the ranking. */
+  offset?: string;
   /**
    * `desc` for the best-rated articles, `asc` for the worst-rated ones — the list readers
-   * disagreed with, which is the one worth rewriting. Anything else reads as `desc`.
+   * disagreed with, which is the one worth rewriting — and `votes` for the most-voted ones, whatever
+   * the verdict: the articles people actually read. Anything else reads as `desc`.
    */
   order?: string;
 };
 
 function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void {
-  // The declared READ_PROJECT below is one of two requirements; the endpoint's permissions array is
-  // satisfied by any single entry, so the article read is checked here. Without it, a project reader
-  // with no knowledge base access would get ratings for articles they cannot open.
+  // The platform has already checked READ_ARTICLE in this project (declared below). This repeats it
+  // against the project and the global role explicitly, so a change to how the declared list is
+  // evaluated can never hand the ranking to someone who cannot open the articles it ranks.
   if (!canReadProjectArticles(ctx.currentUser, ctx.project)) {
     ctx.response.code = 403;
     ctx.response.text('You need permission to read this project\'s articles.');
@@ -50,14 +53,14 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
   const maxLimit = 100;
   const asked = parseInt(ctx.request.getParameter('limit') || '', 10);
   const limit = Math.min(asked > 0 ? asked : defaultLimit, maxLimit);
-  const ascending = ctx.request.getParameter('order') === 'asc';
+  const skipped = parseInt(ctx.request.getParameter('offset') || '', 10);
+  const offset = skipped > 0 ? skipped : 0;
 
   const projectKey = ctx.project.key;
   // An admin or project lead reads restricted articles anyway, so their list is not filtered.
   const readsEverything = canReadHiddenContent(ctx.currentUser, ctx.project);
 
-  type Row = RatedArticle & {updated: number};
-  const rows: Row[] = [];
+  const rows: (RatedArticle & {updated: number})[] = [];
 
   // Indexed lookup of the voted articles instance-wide, then narrowed to this project — cheaper
   // than walking every article the project has, since only voted ones can ever rank.
@@ -86,16 +89,11 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
     }
   });
 
-  // Rating first; equal ratings are broken by the number of votes on the side being ranked, then
-  // by recency. Descending, a 10/0 article outranks a 20/10 one; ascending, 0/10 comes before
-  // 10/20. Either way a stale tie does not outrank a fresh one.
-  rows.sort((a, b) => ascending
-    ? (a.score - b.score) || (b.down - a.down) || (b.updated - a.updated)
-    : (b.score - a.score) || (b.up - a.up) || (b.updated - a.updated));
+  rankRows(rows, rankOrderOf(ctx.request.getParameter('order')));
 
   ctx.response.json({
     total: rows.length,
-    articles: rows.slice(0, limit).map(row => ({
+    articles: rows.slice(offset, offset + limit).map(row => ({
       articleId: row.articleId,
       up: row.up,
       down: row.down,
@@ -104,6 +102,9 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
   });
 }
 
-export default withPermissions(handle, ['READ_PROJECT']);
+// READ_ARTICLE, not READ_PROJECT: READ_PROJECT is "Read Project Full", which ordinary members
+// (Contributor and similar roles) do not hold, so it made the ranking admin-only. Whoever can read
+// the knowledge base can see how it is rated.
+export default withPermissions(handle, ['READ_ARTICLE']);
 
 export type Handle = typeof handle;

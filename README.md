@@ -14,9 +14,10 @@ number, so the knowledge base has a "what actually helped people" list that nobo
 ## Who can vote
 
 Anyone who can read the article. Voting asks for `READ_ARTICLE` and nothing else — there is no
-separate "may vote" right to grant and no project setting to switch on beyond attaching the app.
-Reading the project's ranking additionally requires `READ_PROJECT`: the Top Articles tab is
-aggregated project insight, so it is shown and served only to members of the project.
+separate "may vote" right to grant, no need for *Update Article*, and no project setting to switch on
+beyond attaching the app. The Top Articles tab asks for the same `READ_ARTICLE` in its project:
+whoever can read the knowledge base can see how it is rated, and someone who reads the project's
+issues but not its articles does not get the tab at all.
 
 Signed-in readers only. Everyone browsing anonymously arrives as the same shared guest account, so a
 guest vote would be a vote cast by "anonymous" collectively, and whoever cast it could never take it
@@ -40,7 +41,7 @@ counts you once.
 An article nobody has voted on reads **No votes** between its arrows, rather than announcing a zero it
 has not earned — "nobody voted" and "the votes cancelled out" are different things and should not look
 alike. Once there is a rating, hovering it shows the breakdown behind it: how many upvotes, how many
-downvotes.
+downvotes, and the share of readers who found the article helpful.
 
 ## Nobody sees who voted
 
@@ -63,19 +64,22 @@ Two things worth knowing:
 
 ## The project tab
 
-**Top Articles** in a project's sidebar lists that project's articles by rating. Twenty rows: the
-article ID, the title, the rating, and the up/down split behind it. Both the ID and the title link to
-the article — the ID is what you quote in a conversation, the title is what you scan for.
+**Top Articles** in a project's sidebar lists that project's articles by rating, twenty rows per
+page, with Ring UI's pager under the table. Each row has the article ID, the title, the rating, the
+share of votes that are upvotes (**Helpful**), and the up/down split behind it. Both
+the ID and the title link to the article — the ID is what you quote in a conversation, the title is
+what you scan for.
 
-Two orderings, switched with one toggle:
+Three rankings, switched with one toggle:
 
 - **Highest rated** — what to point a reader at.
 - **Lowest rated** — what to go and rewrite. The articles readers disagreed with are the ones worth
   the editing time, and they are invisible in a list that only shows the top.
+- **Most voted** — what people actually read, whatever they thought of it. A 30/30 article sits
+  above a 20/0 one here.
 
-Ties are broken by the number of votes on the side being ranked, then by recency: descending, a 10/0
-article outranks a 20/10 one; ascending, 0/10 comes before 10/20. That is not the same list reversed —
-the most contested article at each end sorts first, because a 0/10 is a clearer verdict than a 10/20.
+Equal ratings go to the clearer verdict, then to the more recently updated article: highest first, a
+10/0 article outranks a 20/10 one; lowest first, 0/10 comes before 10/20.
 
 The list is filtered on the backend against each article's own visibility, so an article restricted
 to a group you are not in never reaches your browser — not even its title. Titles are then fetched
@@ -100,27 +104,30 @@ Each voter adds roughly thirty bytes to the article they voted on.
 
 - YouTrack 2026.2 or later, which the manifest enforces. The per-article visibility fields the tab's
   backend filter reads arrived in 2026.1, and the app's toolchain targets 2026.2, so that is the
-  floor. It has been run on 2026.3.
+  floor. It has been run on 2026.3 and 2026.4.
 - No app settings to configure, and no custom fields added to any project.
 
 ## Development
 
 ```bash
 npm install
-npm run build          # backend → lint → frontend → validate, in that order
+npm run build          # backend → lint → typecheck → tests → frontend → validate, in that order
+npm run dev            # rebuild and upload on every change, widgets served with hot reload
 npm run watch          # rebuild and upload on every change
-npm test               # the vote and visibility unit tests
+npm test               # the vote, ranking and visibility unit tests
+npm run typecheck      # type-check the widgets — Vite strips types without checking them
 ```
 
 The backend must build before the frontend: it generates the typed API client the widgets import.
 
 ```
-src/backend/votes/votes.ts        vote arithmetic and storage, no YouTrack imports, unit-tested
+src/backend/votes/votes.ts        vote arithmetic, storage and ranking, no YouTrack imports, unit-tested
 src/backend/utils/visibility.ts   per-user article visibility for the project tab
 src/backend/router/article/       votes/GET.ts — read state; vote/POST.ts — cast, switch, withdraw
 src/backend/router/project/       top/GET.ts — the ranking, filtered and sorted on the backend
 src/widgets/article-votes/        the row under the article title
 src/widgets/top-articles/         the project tab
+src/widgets/shared/               mounting, and following the host's light/dark theme
 ```
 
 ## Installation

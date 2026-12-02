@@ -2,7 +2,7 @@
   "name": "article-votes",
   "title": "Article Votes",
   "description": "Upvote and downvote knowledge base articles, and see the highest rated ones per project.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "$schema": "https://json.schemastore.org/youtrack-app.json",
   "vendor": {
     "name": "Maksim Fedorov",
@@ -22,7 +22,7 @@
       ],
       "expectedDimensions": {
         "width": 200,
-        "height": 44
+        "height": 28
       }
     },
     {
@@ -32,7 +32,7 @@
       "extensionPoint": "PROJECT_TAB",
       "description": "Project articles ranked by rating",
       "permissions": [
-        "READ_PROJECT"
+        "READ_ARTICLE"
       ],
       "expectedDimensions": {
         "width": 800,

@@ -3,8 +3,24 @@ type AppAPI = {
   onConfigure?: () => void;
 };
 
-import type AlertService from "@jetbrains/ring-ui-built/components/alert-service/alert-service";
+import type { ReactNode } from "react";
 import type { RequestParams } from "@jetbrains/ring-ui-built/components/http/http";
+
+/**
+ * The host forwards these to Ring's alert service, whose `AlertType` is a string enum. The literals
+ * are what widget code passes, and what the host accepts on the other side of the frame.
+ */
+type HostAlertType = "error" | "message" | "success" | "warning" | "loading";
+type HostAlert = (message: ReactNode, type?: HostAlertType, timeout?: number) => void;
+
+/**
+ * What the host accepts for a request. `query` is loosened from Ring's `RequestParams` so this
+ * interface stays assignable to the API client's own `HostAPI`, which types it as `unknown`.
+ */
+type HostRequestParams = Omit<RequestParams, "query" | "method"> & {
+  method?: string;
+  query?: unknown;
+};
 
 export interface HubService {
   id: string;
@@ -13,7 +29,7 @@ export interface HubService {
 }
 
 interface BaseAPILayer {
-  alert: (...args: Parameters<(typeof AlertService)["addAlert"]>) => void;
+  alert: HostAlert;
   enterModalMode: () => void;
   exitModalMode: () => void;
   collapse: () => void;
@@ -27,7 +43,7 @@ interface BaseAPILayer {
 export interface InstanceAwareAPILayer extends BaseAPILayer {
   fetchYouTrack: (
     relativeURL: string,
-    requestParams: RequestParams,
+    requestParams: HostRequestParams,
   ) => Promise<unknown>;
 }
 
@@ -37,7 +53,7 @@ export interface InstanceAwareAPILayer extends BaseAPILayer {
 export interface PluginEndpointAPILayer extends InstanceAwareAPILayer {
   fetchApp: (
     relativeURL: string,
-    requestParams: RequestParams & { scope?: boolean },
+    requestParams: HostRequestParams & { scope?: boolean },
   ) => Promise<unknown>;
 }
 
@@ -71,7 +87,7 @@ export interface CustomWidgetAPILayer extends PluginEndpointAPILayer {
 
   loadServices: (applicationName: string) => Promise<HubService[]>;
 
-  alert: (...args: Parameters<(typeof AlertService)["addAlert"]>) => void;
+  alert: HostAlert;
   removeWidget: () => void;
 }
 
@@ -83,6 +99,8 @@ type YTAppInterface = {
     id: string;
     type: "user" | "article" | "ticket" | "project" | "app";
   };
+  /** YouTrack base URL, including the context path, e.g. `https://example.youtrack.cloud`. */
+  baseUrl?: string;
   register: (appApi?: AppAPI) => Promise<HostAPI | CustomWidgetAPILayer>;
 };
 
