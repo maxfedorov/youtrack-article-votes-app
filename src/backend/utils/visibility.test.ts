@@ -101,18 +101,19 @@ test('an author who can no longer create articles is treated like anyone else', 
   assert.equal(isArticleVisibleToUser(a, bob, PROJECT), false);
 });
 
-test('the create-article right is checked in the project, then globally', () => {
+test('the create-article right counts only in the article\'s project', () => {
   const asked: unknown[] = [];
+  // Can create articles somewhere else, not here.
   const author = {
     login: 'bob',
     hasPermission: (key: string, project?: unknown) => {
       asked.push([key, project]);
-      return project === undefined;
+      return project !== PROJECT;
     }
   } as unknown as VisibilityUser;
   const a = article({author: {login: 'bob'}, permittedUsers: wfSet([{login: 'alice'}])});
-  assert.equal(isArticleVisibleToUser(a, author, PROJECT), true);
-  assert.deepEqual(asked, [['CREATE_ARTICLE', PROJECT], ['CREATE_ARTICLE', undefined]]);
+  assert.equal(isArticleVisibleToUser(a, author, PROJECT), false);
+  assert.deepEqual(asked, [['CREATE_ARTICLE', PROJECT]]);
 });
 
 // --- restricted to groups ----------------------------------------------------
@@ -205,12 +206,14 @@ test('the article read is asked for this project first', () => {
   assert.deepEqual(asked, [['READ_ARTICLE', {key: 'DEMO'}]]);
 });
 
-test('a global role counts even when the project assignment does not', () => {
+test('article read in another project does not open this one', () => {
+  // hasPermission without a project answers "in any project"; that must never be asked.
   const user = {
     login: 'alice',
     hasPermission: (_key: string, project?: unknown) => project === undefined
   } as unknown as VisibilityUser;
-  assert.equal(canReadProjectArticles(user, {key: 'DEMO'}), true);
+  assert.equal(canReadProjectArticles(user, {key: 'DEMO'}), false);
+  assert.equal(canReadProjectArticles(withPermissions('alice', 'READ_ARTICLE'), undefined), false);
 });
 
 test('no article read anywhere denies the ranking', () => {

@@ -72,27 +72,22 @@ export function canReadHiddenContent(currentUser: VisibilityUser, project: unkno
 }
 
 /**
- * Whether the user holds a permission in this project, through a project role or a global one.
- *
- * Project-scoped first, then the global role: `hasPermission(key, project)` answers for the
- * project-level assignment, so a global-role holder must not be read as lacking it. Fails closed —
+ * Whether the user holds a permission in this project. A role granted globally counts too —
+ * `hasPermission(key, project)` already includes it. Never asked without a project: that answers
+ * whether the user holds the permission in *any* project, which is not the question. Fails closed —
  * a check that cannot run answers no.
  */
 function hasProjectPermission(currentUser: VisibilityUser, key: string, project: unknown): boolean {
   const user = currentUser as {hasPermission?: (permissionKey: string, project?: unknown) => boolean};
-  const hasPermission = user.hasPermission;
-  if (typeof hasPermission !== 'function') {
+  if (typeof user.hasPermission !== 'function' || !project) {
     return false;
   }
-  const check = (scope?: unknown): boolean => {
-    try {
-      return hasPermission.call(user, key, scope);
-    } catch (e) {
-      console.log(key + ' permission check failed: ' + (e as Error).message);
-      return false;
-    }
-  };
-  return check(project) || check();
+  try {
+    return user.hasPermission(key, project);
+  } catch (e) {
+    console.log(key + ' permission check failed: ' + (e as Error).message);
+    return false;
+  }
 }
 
 /**
