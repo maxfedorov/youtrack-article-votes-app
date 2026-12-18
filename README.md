@@ -68,7 +68,8 @@ Two things worth knowing:
 page, with Ring UI's pager under the table. Each row has the article ID, the title, the rating, the
 share of votes that are upvotes (**Helpful**), and the up/down split behind it. Both
 the ID and the title link to the article — the ID is what you quote in a conversation, the title is
-what you scan for.
+what you scan for. Links open in the same tab, like any other link in YouTrack, and use the address
+YouTrack gives the article.
 
 Four rankings, switched with one toggle:
 
@@ -102,19 +103,23 @@ since slips out of Trending, while its place in Highest rated stays the same.
 - **Votes cast before 1.2.0 have no date** and do not count towards Trending. They still count in
   every other ranking. Trending fills up as people vote.
 
-The list is filtered on the backend against each article's own visibility, so an article restricted
-to a group you are not in never reaches your browser — not even its title. Titles are then fetched
-with your own credentials, which is a second, independent check: an article that stopped being
-readable between the ranking and the fetch drops out of the list rather than appearing without a
-name.
+The list is filtered on the backend the way YouTrack decides who can open an article: by the
+article's own visibility and by that of every article above it, since a restricted parent hides its
+whole subtree. An article you cannot open never reaches your browser — not even its ID. Titles are
+then fetched with your own credentials, which is a second, independent check: an article that
+stopped being readable between the ranking and the fetch drops out of the list rather than
+appearing without a name.
 
 Only articles with at least one vote are considered, so the tab reflects what readers have judged
-rather than everything the project has ever published.
+rather than everything the project has ever published. They are looked up by project, so the tab's
+cost follows the size of the project's ranking, not the number of voted articles on the instance.
+An article moved to another project takes its rating with it.
 
 ## Storage, and what happens if the app is removed
 
 Votes live in the app's extension properties on each article: the voter map, the day each vote was
-cast, the two counts derived from the map, and a marker that makes voted articles indexable. Uninstalling the app discards them, the
+cast, the two counts derived from the map, a marker that makes voted articles indexable, and the
+article's project, which the tab looks voted articles up by. Uninstalling the app discards them, the
 way it discards any app's data. Reinstalling starts from zero — there is no export, and votes are
 deliberately not YouTrack custom fields, so they are also not searchable or sortable through
 YouTrack's own query language.
@@ -144,9 +149,11 @@ The backend must build before the frontend: it generates the typed API client th
 
 ```
 src/backend/votes/votes.ts        vote arithmetic, storage and ranking, no YouTrack imports, unit-tested
-src/backend/utils/visibility.ts   per-user article visibility for the project tab
+src/backend/utils/visibility.ts   per-user article visibility for the project tab, parents included
+src/backend/ranking/candidates.ts the project's voted articles, looked up by project
 src/backend/router/article/       votes/GET.ts — read state; vote/POST.ts — cast, switch, withdraw
 src/backend/router/project/       top/GET.ts — the ranking, filtered and sorted on the backend
+src/workflows/                    keeps a moved article in its new project's ranking
 src/widgets/article-votes/        the row under the article title
 src/widgets/top-articles/         the project tab
 src/widgets/shared/               mounting, and following the host's light/dark theme

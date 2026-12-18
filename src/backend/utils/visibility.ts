@@ -34,6 +34,12 @@ export interface WFSecurable {
   author?: WFUserRef;
 }
 
+/** An article: its own principals, plus the parent whose restrictions it inherits. */
+export interface WFArticle extends WFSecurable {
+  id?: string;
+  parentArticle?: WFArticle | null;
+}
+
 /**
  * The current user (`ctx.currentUser`). `login` identifies the author and permitted-user cases;
  * group membership is tested against each group's own member set, so the object itself is passed.
@@ -174,4 +180,42 @@ export function isArticleVisibleToUser(article: WFSecurable, user: VisibilityUse
     console.log('article visibility check failed: ' + (e as Error).message);
     return false;
   }
+}
+
+// Deeper than any real knowledge base nests articles. A chain that goes on past this is treated as
+// unreadable rather than walked forever.
+const MAX_ANCESTORS = 100;
+
+/**
+ * Whether the caller can read the article in YouTrack: its own restriction and that of every
+ * ancestor must let them in, because a restricted parent hides its whole subtree even when a child
+ * carries no restriction of its own. `findByExtensionProperties` applies no visibility at all, so a
+ * list built from it has to make this check itself.
+ *
+ * Fails closed: an unreadable parent, or a chain longer than MAX_ANCESTORS, hides the article. A
+ * chain that loops back on itself ends the walk — every article in the loop has been checked once.
+ */
+export function isArticleReadableWithAncestors(article: WFArticle, user: VisibilityUser): boolean {
+  const seen: string[] = [];
+  let current: WFArticle | null | undefined = article;
+  for (let depth = 0; current; depth++) {
+    if (depth > MAX_ANCESTORS || !isArticleVisibleToUser(current, user)) {
+      return false;
+    }
+    const node: WFArticle = current;
+    const id = safeRead(() => node.id);
+    if (id) {
+      if (seen.indexOf(id) >= 0) {
+        return true;
+      }
+      seen.push(id);
+    }
+    try {
+      current = node.parentArticle;
+    } catch (e) {
+      console.log('parent article check failed: ' + (e as Error).message);
+      return false;
+    }
+  }
+  return true;
 }

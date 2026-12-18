@@ -1,6 +1,42 @@
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 import tsconfigPaths from 'vite-tsconfig-paths';
-import { youtrackApiGenerator, youtrackRouter, youtrackExtensionProperties, youtrackAppSettings, youtrackAutoUpload } from '@jetbrains/youtrack-apps-tools/dx';
+import { youtrackApiGenerator, youtrackRouter, youtrackExtensionProperties, youtrackAppSettings, youtrackAutoUpload, youtrackBackendBundles } from '@jetbrains/youtrack-apps-tools/dx';
+
+/**
+ * The router plugin turns `withPermissions(handle, [...])` into a `permissions` field on the
+ * endpoint, but leaves the import behind: every scope file still requires `withPermissions.js` and
+ * never calls it. This drops that require, and the file itself once nothing references it, so the
+ * package ships no dead code. Must run after `youtrackRouter()`, which emits the scope files.
+ */
+function dropUnusedWithPermissions(): Plugin {
+    const requireLine = /^const withPermissions = require\("\.\/withPermissions\.js"\);\n/m;
+    return {
+        name: 'drop-unused-with-permissions',
+        apply: 'build',
+        generateBundle(_options, bundle) {
+            let stillUsed = false;
+            for (const file of Object.values(bundle)) {
+                if (file.fileName === 'withPermissions.js') {
+                    continue;
+                }
+                const code = file.type === 'asset' ? String(file.source) : file.code;
+                const stripped = code.replace(requireLine, '');
+                if (/withPermissions/.test(stripped)) {
+                    stillUsed = true;
+                } else if (stripped !== code) {
+                    if (file.type === 'asset') {
+                        file.source = stripped;
+                    } else {
+                        file.code = stripped;
+                    }
+                }
+            }
+            if (!stillUsed) {
+                delete bundle['withPermissions.js'];
+            }
+        }
+    };
+}
 
 
 export default defineConfig({
@@ -15,7 +51,10 @@ export default defineConfig({
         tsconfigPaths(),
         youtrackApiGenerator(),
         youtrackRouter(),
+        dropUnusedWithPermissions(),
         youtrackExtensionProperties(),
+        // TypeScript workflow rules: each file in src/workflows becomes dist/<name>.js.
+        youtrackBackendBundles([{src: 'src/workflows'}]),
         // The app has no admin settings, but this plugin also declares the global AppSettings type
         // that every handler context references.
         youtrackAppSettings(),

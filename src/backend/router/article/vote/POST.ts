@@ -51,7 +51,7 @@ function handle(ctx: CtxPost<ArticleVotePOSTReq, ArticleVotePOSTRes, never, 'art
   const props = ctx.article.extensionProperties;
   const before = readVotes(props);
   const times = applyVoteTime(readVoteTimes(props), before, ringId, vote, dayOf(Date.now()));
-  const counts = writeVotes(props, applyVote(before, ringId, vote), times);
+  const counts = writeVotes(props, applyVote(before, ringId, vote), times, ctx.article.project);
 
   // Counts, not voters. YouTrack stamps every app log line with the caller, so an administrator
   // reading the app log can still infer who voted; what this line must not do is put a voter in a

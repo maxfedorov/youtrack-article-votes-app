@@ -106,22 +106,26 @@ test('a vote on top of a corrupted map still works', () => {
 
 // --- storage round-trip ------------------------------------------------------
 
-test('writeVotes stores the map, both aggregates and the marker', () => {
+const PROJECT = {key: 'DEMO'};
+
+test('writeVotes stores the map, both aggregates, the marker and the project', () => {
   const store: VotesStore = {};
-  const counts = writeVotes(store, {u1: 1, u2: 1, u3: -1}, {u1: 100});
+  const counts = writeVotes(store, {u1: 1, u2: 1, u3: -1}, {u1: 100}, PROJECT);
   assert.deepEqual(counts, {up: 2, down: 1});
   assert.equal(store.voteUp, 2);
   assert.equal(store.voteDown, 1);
   assert.equal(store.hasVotes, HAS_VOTES);
+  assert.equal(store.votedIn, PROJECT);
   assert.deepEqual(parseVotes(store.votes), {u1: 1, u2: 1, u3: -1});
   assert.deepEqual(parseVoteTimes(store.voteTimes), {u1: 100});
 });
 
-test('writeVotes clears the marker when the last vote is withdrawn', () => {
+test('writeVotes clears the marker and the project when the last vote is withdrawn', () => {
   const store: VotesStore = {};
-  writeVotes(store, {u1: 1}, {u1: 100});
-  writeVotes(store, applyVote(parseVotes(store.votes), 'u1', 0), {});
+  writeVotes(store, {u1: 1}, {u1: 100}, PROJECT);
+  writeVotes(store, applyVote(parseVotes(store.votes), 'u1', 0), {}, PROJECT);
   assert.equal(store.hasVotes, '');
+  assert.equal(store.votedIn, null);
   assert.equal(store.voteUp, 0);
   assert.equal(store.voteDown, 0);
   assert.deepEqual(readTally(store), {up: 0, down: 0});

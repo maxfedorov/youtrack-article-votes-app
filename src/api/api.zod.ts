@@ -23,6 +23,7 @@ export const articleVotesGETResSchema = z.object({
 
 export const ratedArticleSchema = z.object({
   articleId: z.string(),
+  url: z.string(),
   up: z.number(),
   down: z.number(),
   score: z.number(),

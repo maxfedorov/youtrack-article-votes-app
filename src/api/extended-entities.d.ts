@@ -1,4 +1,4 @@
-import type { Article } from '@jetbrains/youtrack-workflow-types/workflowTypeScriptStubs';
+import type { Article, Project } from '@jetbrains/youtrack-workflow-types/workflowTypeScriptStubs';
 
 /**
  * App-specific extension properties for Article
@@ -9,6 +9,7 @@ export type ArticleExtensionProperties = {
   voteDown?: number;
   hasVotes?: string;
   voteTimes?: string;
+  votedIn?: Project;
 };
 
 /**

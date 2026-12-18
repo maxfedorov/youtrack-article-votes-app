@@ -1,15 +1,18 @@
-import {Article} from '@jetbrains/youtrack-scripting-api/entities';
 import {withPermissions} from '@jetbrains/youtrack-apps-tools/dx/runtime';
 
-import {dayOf, rankOrderOf, rankRows, readTally, readVotes, readVoteTimes, trendOf, HAS_VOTES} from '../../../votes/votes';
-import {canReadHiddenContent, canReadProjectArticles, isArticleVisibleToUser} from '../../../utils/visibility';
+import {rankingCandidates} from '../../../ranking/candidates';
+import {dayOf, rankOrderOf, rankRows, readTally, readVotes, readVoteTimes, trendOf} from '../../../votes/votes';
+import {canReadHiddenContent, canReadProjectArticles, isArticleReadableWithAncestors} from '../../../utils/visibility';
 
-// One row of the rating list. Nothing but an ID and numbers leaves the backend.
+// One row of the rating list: the article's ID and link, and numbers. Titles are read by the
+// widget through the REST API, as the caller, so nothing here can show more than YouTrack would.
 /**
  * @zod-to-schema
  */
 export type RatedArticle = {
   articleId: string;
+  /** The article's address as YouTrack builds it, context path included. */
+  url: string;
   up: number;
   down: number;
   score: number;
@@ -21,7 +24,7 @@ export type RatedArticle = {
 export type ProjectTopGETRes = {
   /** Already filtered to what the caller may read, and already ranked. */
   articles: RatedArticle[];
-  /** How many voted articles the caller can see in this project, before paging. */
+  /** How many voted articles the caller can read in this project, before paging. */
   total: number;
 };
 
@@ -67,14 +70,15 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
 
   const rows: (RatedArticle & {updated: number; trend?: number})[] = [];
 
-  // Indexed lookup of the voted articles instance-wide, then narrowed to this project — cheaper
-  // than walking every article the project has, since only voted ones can ever rank.
-  Article.findByExtensionProperties({hasVotes: HAS_VOTES}).forEach(article => {
+  // Only voted articles can rank, and they are looked up by project — see rankingCandidates.
+  rankingCandidates(ctx.project).forEach(article => {
     try {
       if (article.project.key !== projectKey) {
         return;
       }
-      if (!readsEverything && !isArticleVisibleToUser(article, ctx.currentUser)) {
+      // The lookup applies no visibility. A restricted parent hides its whole subtree, so the
+      // article's own restriction is not enough: every ancestor is checked too.
+      if (!readsEverything && !isArticleReadableWithAncestors(article, ctx.currentUser)) {
         return;
       }
       const counts = readTally(article.extensionProperties);
@@ -90,6 +94,7 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
       }
       rows.push({
         articleId: article.id,
+        url: article.url,
         up: counts.up,
         down: counts.down,
         score: counts.up - counts.down,
@@ -108,6 +113,7 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
     total: rows.length,
     articles: rows.slice(offset, offset + limit).map(row => ({
       articleId: row.articleId,
+      url: row.url,
       up: row.up,
       down: row.down,
       score: row.score

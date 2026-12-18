@@ -1,3 +1,5 @@
+import type { Project } from '@jetbrains/youtrack-workflow-types/workflowTypeScriptStubs';
+
 /**
  * App Settings - Auto-generated types for app settings and extension properties
  * 
@@ -42,6 +44,7 @@ declare global {
       voteDown?: number;
       hasVotes?: string;
       voteTimes?: string;
+      votedIn?: Project;
     };
   
   /**
