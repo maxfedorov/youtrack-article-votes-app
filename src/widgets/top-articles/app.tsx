@@ -34,13 +34,6 @@ const ORDERS: {id: Order; label: string}[] = [
   {id: 'trending', label: 'Trending'}
 ];
 
-/**
- * Widgets are served from their own origin, so links need the YouTrack base URL. The host hands it
- * over, context path included; the referrer is only the fallback for a host that does not.
- */
-const youtrackUrl = (YTApp.baseUrl || document.referrer.split(/\/(issue|articles|dashboard|admin|projects|users|settings)/)[0])
-  .replace(/\/$/, '');
-
 type RatedArticle = Awaited<ReturnType<typeof api.project.top.GET>>['articles'][number];
 
 type Title = {idReadable: string; summary: string};
@@ -86,10 +79,6 @@ async function resolveRows(ranked: RatedArticle[], cache: Map<string, Title | nu
     const title = titles[i];
     return title ? [{...rated, ...title}] : [];
   });
-}
-
-function articleUrl(row: Row): string {
-  return `${youtrackUrl}/articles/${row.idReadable}`;
 }
 
 /** Share of the votes that are upvotes, the number a reader compares across rows of any size. */
@@ -208,7 +197,7 @@ const AppComponent: React.FunctionComponent = () => {
       title: 'ID',
       className: 'cell-id',
       getValue: (row: Row) => (
-        <Link href={articleUrl(row)} target="_blank">{row.idReadable}</Link>
+        <Link href={row.url} target="_top">{row.idReadable}</Link>
       )
     },
     {
@@ -216,7 +205,7 @@ const AppComponent: React.FunctionComponent = () => {
       title: 'Article',
       className: 'cell-article',
       getValue: (row: Row) => (
-        <Link href={articleUrl(row)} target="_blank" title={row.summary}>{row.summary}</Link>
+        <Link href={row.url} target="_top" title={row.summary}>{row.summary}</Link>
       )
     },
     {

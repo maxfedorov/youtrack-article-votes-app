@@ -23,6 +23,11 @@
           "type": "string",
           "multi": false,
           "description": "JSON map of voter ring ID to the day their current vote was cast, for the Trending ranking. Never sent to a client."
+        },
+        "votedIn": {
+          "type": "Project",
+          "multi": false,
+          "description": "The project the article was in when it was last voted on, set while it has votes, so the rating tab can look up one project's voted articles. Follows the article when it moves."
         }
       }
     }

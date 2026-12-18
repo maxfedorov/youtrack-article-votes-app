@@ -35,13 +35,15 @@ export type VoteState = {
  */
 export type VoteTimes = Record<string, number>;
 
-/** The five extension properties this app declares on `Article`, as written. */
+/** The extension properties this app declares on `Article`, as written. */
 export type VotesStore = {
   votes?: string;
   voteUp?: number;
   voteDown?: number;
   hasVotes?: string;
   voteTimes?: string;
+  /** A Project entity reference; typed loosely so the pure helpers stay testable without one. */
+  votedIn?: unknown;
 };
 
 /**
@@ -227,16 +229,21 @@ export function readVoteTimes(store: VotesStoreRead): VoteTimes {
 
 /**
  * Persists a map and the aggregates derived from it in one place, so the two can never drift.
- * `hasVotes` is the marker `Article.findByExtensionProperties` matches on; it is cleared when the
- * last vote goes, which keeps the rating tab's candidate set to genuinely voted articles.
+ *
+ * `votedIn` is what the rating tab looks voted articles up by: the article's project while it has
+ * votes, nothing once the last vote goes, so a project's lookup returns only its own voted articles.
+ * `hasVotes` is the instance-wide marker earlier versions looked up by. It is still written, so a
+ * downgrade keeps listing every voted article.
  */
-export function writeVotes(store: VotesStore, map: VoteMap, times: VoteTimes): VoteTally {
+export function writeVotes(store: VotesStore, map: VoteMap, times: VoteTimes, project: unknown): VoteTally {
   const counts = tally(map);
+  const voted = counts.up + counts.down > 0;
   store.votes = JSON.stringify(map);
   store.voteTimes = JSON.stringify(times);
   store.voteUp = counts.up;
   store.voteDown = counts.down;
-  store.hasVotes = counts.up + counts.down > 0 ? HAS_VOTES : '';
+  store.hasVotes = voted ? HAS_VOTES : '';
+  store.votedIn = voted ? project : null;
   return counts;
 }
 

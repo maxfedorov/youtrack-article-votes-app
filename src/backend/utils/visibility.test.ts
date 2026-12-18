@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 
 import {run, test} from '../tests/harness';
-import {canReadHiddenContent, canReadProjectArticles, isArticleVisibleToUser} from './visibility';
-import type {VisibilityUser, WFSecurable} from './visibility';
+import {canReadHiddenContent, canReadProjectArticles, isArticleReadableWithAncestors, isArticleVisibleToUser} from './visibility';
+import type {VisibilityUser, WFArticle, WFSecurable} from './visibility';
 
 type Fake = Record<string, unknown>;
 
@@ -199,6 +199,60 @@ test('the article read fails closed when hasPermission is absent or throws', () 
     }
   } as unknown as VisibilityUser;
   assert.equal(canReadProjectArticles(broken, {}), false);
+});
+
+// --- Restrictions inherited from parent articles --------------------------------------------
+
+function node(id: string, parent: WFArticle | null, restrictedTo?: VisibilityUser[]): WFArticle {
+  return {
+    id,
+    parentArticle: parent,
+    permittedUsers: wfSet(restrictedTo || []),
+    permittedGroups: wfSet([])
+  } as unknown as WFArticle;
+}
+
+test('an unrestricted article with no parent is readable', () => {
+  assert.equal(isArticleReadableWithAncestors(node('A-1', null), bob), true);
+});
+
+test('a restricted parent hides an unrestricted child and grandchild', () => {
+  const parent = node('A-1', null, [alice]);
+  const child = node('A-2', parent);
+  const grandchild = node('A-3', child);
+  assert.equal(isArticleReadableWithAncestors(child, bob), false);
+  assert.equal(isArticleReadableWithAncestors(grandchild, bob), false);
+  assert.equal(isArticleReadableWithAncestors(grandchild, alice), true);
+});
+
+test('a restricted child under an open parent is still checked on its own', () => {
+  const child = node('A-2', node('A-1', null), [alice]);
+  assert.equal(isArticleReadableWithAncestors(child, bob), false);
+  assert.equal(isArticleReadableWithAncestors(child, alice), true);
+});
+
+test('a parent chain that loops back ends the walk after checking every article once', () => {
+  const a = node('A-1', null);
+  const b = node('A-2', a);
+  (a as {parentArticle: WFArticle}).parentArticle = b;
+  assert.equal(isArticleReadableWithAncestors(b, bob), true);
+  (a as {permittedUsers: unknown}).permittedUsers = wfSet([alice]);
+  assert.equal(isArticleReadableWithAncestors(b, bob), false);
+});
+
+test('an unreadable parent or an endless chain hides the article', () => {
+  const child = {id: 'A-2', permittedUsers: wfSet([]), permittedGroups: wfSet([])};
+  Object.defineProperty(child, 'parentArticle', {
+    get() {
+      throw new Error('no access');
+    }
+  });
+  assert.equal(isArticleReadableWithAncestors(child as WFArticle, alice), false);
+
+  // No ids, so the loop guard cannot fire; the depth cap must.
+  const endless = {permittedUsers: wfSet([]), permittedGroups: wfSet([])} as unknown as WFArticle;
+  (endless as {parentArticle: WFArticle}).parentArticle = endless;
+  assert.equal(isArticleReadableWithAncestors(endless, alice), false);
 });
 
 run('article visibility');
