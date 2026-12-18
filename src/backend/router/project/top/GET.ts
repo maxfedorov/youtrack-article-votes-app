@@ -4,13 +4,16 @@ import {rankingCandidates} from '../../../ranking/candidates';
 import {dayOf, rankOrderOf, rankRows, readTally, readVotes, readVoteTimes, trendOf} from '../../../votes/votes';
 import {canReadHiddenContent, canReadProjectArticles, isArticleReadableWithAncestors} from '../../../utils/visibility';
 
-// One row of the rating list: the article's ID and link, and numbers. Titles are read by the
-// widget through the REST API, as the caller, so nothing here can show more than YouTrack would.
+// One row of the rating list: everything the table shows, so a page is one request. Every row has
+// passed the same visibility check YouTrack applies to opening the article, so its title is
+// something the caller can already read.
 /**
  * @zod-to-schema
  */
 export type RatedArticle = {
+  /** The readable ID, such as `KB-A-12`. */
   articleId: string;
+  summary: string;
   /** The article's address as YouTrack builds it, context path included. */
   url: string;
   up: number;
@@ -78,7 +81,7 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
       }
       // The lookup applies no visibility. A restricted parent hides its whole subtree, so the
       // article's own restriction is not enough: every ancestor is checked too.
-      if (!readsEverything && !isArticleReadableWithAncestors(article, ctx.currentUser)) {
+      if (!readsEverything && !isArticleReadableWithAncestors(article, ctx.currentUser, ctx.project)) {
         return;
       }
       const counts = readTally(article.extensionProperties);
@@ -94,6 +97,7 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
       }
       rows.push({
         articleId: article.id,
+        summary: article.summary || article.id,
         url: article.url,
         up: counts.up,
         down: counts.down,
@@ -113,6 +117,7 @@ function handle(ctx: CtxGet<ProjectTopGETRes, ProjectTopQuery, 'project'>): void
     total: rows.length,
     articles: rows.slice(offset, offset + limit).map(row => ({
       articleId: row.articleId,
+      summary: row.summary,
       url: row.url,
       up: row.up,
       down: row.down,

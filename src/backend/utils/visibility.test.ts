@@ -59,74 +59,102 @@ function articleWithUnreadableFields(): WFSecurable {
 const alice: VisibilityUser = {login: 'alice'};
 const bob: VisibilityUser = {login: 'bob'};
 
+const PROJECT = {key: 'DEMO'};
+
+/** A user whose permissions are exactly `keys`, in any project. */
+function withPermissions(login: string, ...keys: string[]): VisibilityUser {
+  return {login, hasPermission: (key: string) => keys.indexOf(key) >= 0} as unknown as VisibilityUser;
+}
+
 // --- unrestricted ------------------------------------------------------------
 
 test('an article with no principals is visible to everyone', () => {
-  assert.equal(isArticleVisibleToUser(article({}), alice), true);
+  assert.equal(isArticleVisibleToUser(article({}), alice, PROJECT), true);
 });
 
 test('empty principal sets do not restrict', () => {
   const a = article({permittedGroups: wfSet([]), permittedUsers: wfSet([])});
-  assert.equal(isArticleVisibleToUser(a, alice), true);
+  assert.equal(isArticleVisibleToUser(a, alice, PROJECT), true);
 });
 
 // --- restricted to users -----------------------------------------------------
 
 test('a listed user sees the article', () => {
   const a = article({permittedUsers: wfSet([{login: 'alice'}]), permittedGroups: wfSet([])});
-  assert.equal(isArticleVisibleToUser(a, alice), true);
+  assert.equal(isArticleVisibleToUser(a, alice, PROJECT), true);
 });
 
 test('an unlisted user does not', () => {
   const a = article({permittedUsers: wfSet([{login: 'alice'}]), permittedGroups: wfSet([])});
-  assert.equal(isArticleVisibleToUser(a, bob), false);
+  assert.equal(isArticleVisibleToUser(a, bob, PROJECT), false);
 });
 
-test('the author sees their own restricted article', () => {
+test('the author sees their own restricted article while they can create articles', () => {
   const a = article({author: {login: 'bob'}, permittedUsers: wfSet([{login: 'alice'}])});
-  assert.equal(isArticleVisibleToUser(a, bob), true);
+  assert.equal(isArticleVisibleToUser(a, withPermissions('bob', 'READ_ARTICLE', 'CREATE_ARTICLE'), PROJECT), true);
+});
+
+test('an author who can no longer create articles is treated like anyone else', () => {
+  const a = article({author: {login: 'bob'}, permittedUsers: wfSet([{login: 'alice'}])});
+  assert.equal(isArticleVisibleToUser(a, withPermissions('bob', 'READ_ARTICLE'), PROJECT), false);
+  // No hasPermission at all: fails closed.
+  assert.equal(isArticleVisibleToUser(a, bob, PROJECT), false);
+});
+
+test('the create-article right is checked in the project, then globally', () => {
+  const asked: unknown[] = [];
+  const author = {
+    login: 'bob',
+    hasPermission: (key: string, project?: unknown) => {
+      asked.push([key, project]);
+      return project === undefined;
+    }
+  } as unknown as VisibilityUser;
+  const a = article({author: {login: 'bob'}, permittedUsers: wfSet([{login: 'alice'}])});
+  assert.equal(isArticleVisibleToUser(a, author, PROJECT), true);
+  assert.deepEqual(asked, [['CREATE_ARTICLE', PROJECT], ['CREATE_ARTICLE', undefined]]);
 });
 
 // --- restricted to groups ----------------------------------------------------
 
 test('membership is decided by the group member set, not by group name', () => {
   const a = article({permittedGroups: wfSet([group(alice)])});
-  assert.equal(isArticleVisibleToUser(a, alice), true);
-  assert.equal(isArticleVisibleToUser(a, bob), false);
+  assert.equal(isArticleVisibleToUser(a, alice, PROJECT), true);
+  assert.equal(isArticleVisibleToUser(a, bob, PROJECT), false);
 });
 
 test('any one of several permitted groups is enough', () => {
   const a = article({permittedGroups: wfSet([group(alice), group(bob)])});
-  assert.equal(isArticleVisibleToUser(a, bob), true);
+  assert.equal(isArticleVisibleToUser(a, bob, PROJECT), true);
 });
 
 test('a group with no member set never grants access', () => {
   const a = article({permittedGroups: wfSet([{}])});
-  assert.equal(isArticleVisibleToUser(a, alice), false);
+  assert.equal(isArticleVisibleToUser(a, alice, PROJECT), false);
 });
 
 // --- hostile inputs ----------------------------------------------------------
 
 test('a group whose membership lookup throws is skipped, not fatal', () => {
   const denied = article({permittedGroups: wfSet([brokenGroup])});
-  assert.equal(isArticleVisibleToUser(denied, alice), false);
+  assert.equal(isArticleVisibleToUser(denied, alice, PROJECT), false);
   const granted = article({permittedGroups: wfSet([brokenGroup, group(alice)])});
-  assert.equal(isArticleVisibleToUser(granted, alice), true);
+  assert.equal(isArticleVisibleToUser(granted, alice, PROJECT), true);
 });
 
 test('a set whose isEmpty throws counts as empty', () => {
   const a = article({permittedGroups: brokenSet, permittedUsers: brokenSet});
-  assert.equal(isArticleVisibleToUser(a, alice), true);
+  assert.equal(isArticleVisibleToUser(a, alice, PROJECT), true);
 });
 
 test('fields that are absent on this host degrade to unrestricted', () => {
-  assert.equal(isArticleVisibleToUser(articleWithUnreadableFields(), alice), true);
+  assert.equal(isArticleVisibleToUser(articleWithUnreadableFields(), alice, PROJECT), true);
 });
 
 test('a missing login never matches a missing login', () => {
   const anonymous: VisibilityUser = {};
   const a = article({author: {}, permittedUsers: wfSet([{}]), permittedGroups: wfSet([group(alice)])});
-  assert.equal(isArticleVisibleToUser(a, anonymous), false);
+  assert.equal(isArticleVisibleToUser(a, anonymous, PROJECT), false);
 });
 
 // --- the read-hidden override ------------------------------------------------
@@ -213,31 +241,31 @@ function node(id: string, parent: WFArticle | null, restrictedTo?: VisibilityUse
 }
 
 test('an unrestricted article with no parent is readable', () => {
-  assert.equal(isArticleReadableWithAncestors(node('A-1', null), bob), true);
+  assert.equal(isArticleReadableWithAncestors(node('A-1', null), bob, PROJECT), true);
 });
 
 test('a restricted parent hides an unrestricted child and grandchild', () => {
   const parent = node('A-1', null, [alice]);
   const child = node('A-2', parent);
   const grandchild = node('A-3', child);
-  assert.equal(isArticleReadableWithAncestors(child, bob), false);
-  assert.equal(isArticleReadableWithAncestors(grandchild, bob), false);
-  assert.equal(isArticleReadableWithAncestors(grandchild, alice), true);
+  assert.equal(isArticleReadableWithAncestors(child, bob, PROJECT), false);
+  assert.equal(isArticleReadableWithAncestors(grandchild, bob, PROJECT), false);
+  assert.equal(isArticleReadableWithAncestors(grandchild, alice, PROJECT), true);
 });
 
 test('a restricted child under an open parent is still checked on its own', () => {
   const child = node('A-2', node('A-1', null), [alice]);
-  assert.equal(isArticleReadableWithAncestors(child, bob), false);
-  assert.equal(isArticleReadableWithAncestors(child, alice), true);
+  assert.equal(isArticleReadableWithAncestors(child, bob, PROJECT), false);
+  assert.equal(isArticleReadableWithAncestors(child, alice, PROJECT), true);
 });
 
 test('a parent chain that loops back ends the walk after checking every article once', () => {
   const a = node('A-1', null);
   const b = node('A-2', a);
   (a as {parentArticle: WFArticle}).parentArticle = b;
-  assert.equal(isArticleReadableWithAncestors(b, bob), true);
+  assert.equal(isArticleReadableWithAncestors(b, bob, PROJECT), true);
   (a as {permittedUsers: unknown}).permittedUsers = wfSet([alice]);
-  assert.equal(isArticleReadableWithAncestors(b, bob), false);
+  assert.equal(isArticleReadableWithAncestors(b, bob, PROJECT), false);
 });
 
 test('an unreadable parent or an endless chain hides the article', () => {
@@ -247,12 +275,12 @@ test('an unreadable parent or an endless chain hides the article', () => {
       throw new Error('no access');
     }
   });
-  assert.equal(isArticleReadableWithAncestors(child as WFArticle, alice), false);
+  assert.equal(isArticleReadableWithAncestors(child as WFArticle, alice, PROJECT), false);
 
   // No ids, so the loop guard cannot fire; the depth cap must.
   const endless = {permittedUsers: wfSet([]), permittedGroups: wfSet([])} as unknown as WFArticle;
   (endless as {parentArticle: WFArticle}).parentArticle = endless;
-  assert.equal(isArticleReadableWithAncestors(endless, alice), false);
+  assert.equal(isArticleReadableWithAncestors(endless, alice, PROJECT), false);
 });
 
 run('article visibility');

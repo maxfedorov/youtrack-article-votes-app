@@ -105,15 +105,16 @@ since slips out of Trending, while its place in Highest rated stays the same.
 
 The list is filtered on the backend the way YouTrack decides who can open an article: by the
 article's own visibility and by that of every article above it, since a restricted parent hides its
-whole subtree. An article you cannot open never reaches your browser — not even its ID. Titles are
-then fetched with your own credentials, which is a second, independent check: an article that
-stopped being readable between the ranking and the fetch drops out of the list rather than
-appearing without a name.
+whole subtree. The author of a restricted article sees it only while they can still create articles
+in the project, as in YouTrack. An article you cannot open never reaches your browser — not even its
+ID. Each page of the table, titles included, is one request.
 
 Only articles with at least one vote are considered, so the tab reflects what readers have judged
 rather than everything the project has ever published. They are looked up by project, so the tab's
 cost follows the size of the project's ranking, not the number of voted articles on the instance.
-An article moved to another project takes its rating with it.
+An article moved to another project takes its rating with it, provided the app is attached to
+the project it moves to. If it is attached only later, the article appears in that project's tab
+with its next vote.
 
 ## Storage, and what happens if the app is removed
 
