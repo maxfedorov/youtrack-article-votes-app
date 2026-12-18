@@ -2,13 +2,14 @@
 
 Upvote and downvote knowledge base articles, and see the highest rated ones per project.
 
-Under an article's title the app adds a single row: an up arrow, the article's rating, a down arrow.
+Under an article's title the app adds a single control: an up arrow, the article's rating and a down
+arrow, together in one rounded button.
 Readers who found the article useful click up, readers who did not click down, and the number in the
 middle is the difference between the two. A project tab then ranks the project's articles by that
 number, so the knowledge base has a "what actually helped people" list that nobody has to curate.
 
 ```
-  ˄ 12 ˅        ← under the article title
+  ( ↑ 12 ↓ )        ← under the article title
 ```
 
 ## Who can vote
@@ -38,10 +39,12 @@ There is no way to stack two votes in the same direction: a second upvote from t
 overwrites the first rather than adding to it. Change your mind as often as you like; the article
 counts you once.
 
-An article nobody has voted on reads **No votes** between its arrows, rather than announcing a zero it
-has not earned — "nobody voted" and "the votes cancelled out" are different things and should not look
-alike. Once there is a rating, hovering it shows the breakdown behind it: how many upvotes, how many
-downvotes, and the share of readers who found the article helpful.
+The button takes the colour of your own vote — blue after an upvote, purple after a downvote, neutral
+grey while you have not voted — so you can see at a glance where you stand. An article nobody has
+voted on shows 0, and hovering it says that nobody has voted yet. Once there is a rating, hovering it
+shows the breakdown behind it: how many upvotes, how many downvotes, and the share of readers who
+found the article helpful. The rating keeps a fixed width, so the arrows stay put when the first vote
+lands or the number changes.
 
 ## Nobody sees who voted
 

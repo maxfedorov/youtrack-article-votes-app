@@ -1,48 +1,71 @@
-/* One row, nothing else: the widget sits directly under the article title and should read as part
-   of it rather than as a panel of its own. */
-.votes {
+/* The frame is one row tall; the pill sits at its left edge, under the article title. */
+.row {
   display: flex;
   align-items: center;
-  gap: calc(var(--ring-unit) / 2);
+  height: calc(var(--ring-unit) * 4);
 }
 
-/* The caret asset carries no `fill`, unlike the chevrons, so the colour has to be handed to it
-   here — without this it paints black and ignores both the theme and the pressed state. The size is
-   set here too, because Ring's own icon sizing wins over the asset's intrinsic 20px. */
-.arrow svg {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-}
-
-/* @jetbrains/icons ships a caret pointing down but none pointing up, so the upvote reuses the same
-   glyph rotated — which is also what keeps the two arrows exactly symmetrical. */
-.arrow-up svg {
-  transform: rotate(180deg);
-}
-
-/* The rating is the number a reader looks for, so it takes the top step of Ring's type scale — h1,
-   24/bold with a 28px line, which is also the height of the arrow buttons beside it. The min-width
-   holds room for two digits and a sign, so the arrows do not shift as the score changes. */
-.score {
-  min-width: calc(var(--ring-unit) * 4);
-  text-align: center;
-  font-size: 24px;
-  font-weight: bold;
-  line-height: 28px;
+/* One pill holding both arrows and the rating, so the control reads as a single thing. Neutral
+   until the reader votes; then it takes the colour of their vote. */
+.votes {
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--ring-unit) * 4);
+  padding: 0 2px;
+  border-radius: calc(var(--ring-unit) * 2);
+  background-color: var(--ring-tag-background-color);
   color: var(--ring-text-color);
 }
 
-/* A negative rating is information, not an error, so it recedes instead of turning red. */
-.score-negative {
-  color: var(--ring-secondary-color);
+.votes-up {
+  background-color: var(--ring-main-color);
+  color: var(--ring-white-text-color);
 }
 
-/* "No votes" is a caption, not a rating, so it drops to body size and to secondary text colour. */
-.score-empty {
+.votes-down {
+  background-color: var(--ring-main-purple-color);
+  color: var(--ring-white-text-color);
+}
+
+/* Round 28px hit areas. Ring's ghost button brings its own padding, width and colours, so each is
+   reset here; the icon follows the pill's text colour in every state. */
+.votes .arrow {
+  width: calc(var(--ring-unit) * 3.5);
+  height: calc(var(--ring-unit) * 3.5);
+  padding: 0;
+  border-radius: 50%;
+  color: inherit;
+}
+
+.votes .arrow svg {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+
+/* Hover tints the button with the pill's own text colour: lighter on a dark pill, darker on a light
+   one, and white on a coloured one — so it reads the same in every theme and state. */
+.votes .arrow:hover:not(:disabled) {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.votes .arrow:disabled {
+  color: inherit;
+  opacity: 0.5;
+}
+
+/* Fixed width for up to three characters ("-12", "128") with tabular figures, so the arrows never
+   move when the score changes. Ring's h3 step: 16px bold on a 20px line. */
+.score {
+  min-width: 3ch;
+  padding: 0 2px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: bold;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.unavailable {
   color: var(--ring-secondary-color);
-  font-size: var(--ring-font-size);
-  font-weight: normal;
-  line-height: var(--ring-line-height);
-  white-space: nowrap;
 }
