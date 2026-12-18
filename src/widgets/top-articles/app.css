@@ -56,21 +56,17 @@
   white-space: nowrap;
 }
 
-/* The title column takes whatever width is left, so the numbers sit together at the right edge
-   instead of being spread across the page. The fixed columns carry a min-width as well, or this
-   would squeeze them below their content. */
+/* The title column takes whatever width is left, and only that: `max-width: 0` stops a long
+   summary from widening the cell, so the column shrinks with the frame and the title truncates
+   with an ellipsis, while the fixed columns keep their min-width and stay in view. The full title
+   is the link's tooltip. */
 .cell-article {
   width: 100%;
+  max-width: 0;
 }
 
-/* A summary can be arbitrarily long, and the table widens to fit it — far enough that the rating
-   columns leave the page. Capping the link is what bounds the column: the cell can never ask for
-   more than this, so the title truncates and the numbers keep their place. Ring sizes its header
-   row from its own stylesheet, so constraining the link is more reliable here than a table-layout
-   rule. The full text stays available as the link's tooltip. */
 .cell-article a {
   display: block;
-  max-width: 42ch;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
