@@ -1,7 +1,8 @@
 import React, {memo, useCallback, useEffect, useRef, useState} from 'react';
 import Button from '@jetbrains/ring-ui-built/components/button/button';
 import LoaderInline from '@jetbrains/ring-ui-built/components/loader-inline/loader-inline';
-import caretIcon from '@jetbrains/icons/caret-down-20px';
+import arrowUpIcon from '@jetbrains/icons/arrow-20px-up';
+import arrowDownIcon from '@jetbrains/icons/arrow-20px-down';
 
 import {createApi} from '@/api';
 
@@ -41,6 +42,14 @@ function hint(state: VoteState, direction: Direction): string {
     return 'Remove your vote';
   }
   return direction === 1 ? 'This article was helpful' : 'This article was not helpful';
+}
+
+/** The pill's class: neutral, or coloured by the reader's own vote. */
+function classOf(myVote: number): string {
+  if (myVote === 1) {
+    return 'votes votes-up';
+  }
+  return myVote === -1 ? 'votes votes-down' : 'votes';
 }
 
 const AppComponent: React.FunctionComponent = () => {
@@ -95,53 +104,46 @@ const AppComponent: React.FunctionComponent = () => {
 
   if (!state) {
     return (
-      <div className="votes">
-        {failed ? <span className="score score-empty">{'Rating unavailable'}</span> : <LoaderInline/>}
+      <div className="row">
+        {failed ? <span className="unavailable">{'Rating unavailable'}</span> : <LoaderInline/>}
       </div>
     );
   }
 
-  // Before the first vote there is no rating to show. Saying so beats both a blank gap and a zero
-  // nobody has earned — the reader can tell "nobody voted" from "the votes cancelled out".
   const rated = state.up + state.down > 0;
 
+  // One pill: up arrow, rating, down arrow. The pill takes the colour of the reader's own vote, so
+  // their vote is visible at a glance. The rating is 0 before the first vote and keeps a fixed
+  // width, so nothing moves when the first vote lands or the score gains a digit or a sign.
   return (
-    <div className="votes" ref={row}>
-      {/* Solid carets rather than chevrons: at this size a stroked chevron reads as decoration,
-          and the arrows are the control. The up one is the same asset turned over, so the pair
-          cannot drift apart in weight. */}
-      <Button
-        ghost
-        className="arrow arrow-up"
-        icon={caretIcon}
-        active={state.myVote === 1}
-        disabled={!state.canVote || busy}
-        title={hint(state, 1)}
-        aria-label={hint(state, 1)}
-        onClick={() => cast(1)}
-      />
-      {/* A native tooltip rather than Ring UI's: the widget is one row tall, and anything it
-          draws below the number is cut off at the edge of the frame. */}
-      {rated ? (
-        <span
-          className={state.score < 0 ? 'score score-negative' : 'score'}
-          title={breakdown(state)}
-        >{state.score}</span>
-      ) : (
-        <span className="score score-empty" title="Nobody has voted on this article yet">
-          {'No votes'}
+    <div className="row" ref={row}>
+      <div className={classOf(state.myVote)}>
+        <Button
+          ghost
+          className="arrow"
+          icon={arrowUpIcon}
+          aria-pressed={state.myVote === 1}
+          disabled={!state.canVote || busy}
+          title={hint(state, 1)}
+          aria-label={hint(state, 1)}
+          onClick={() => cast(1)}
+        />
+        {/* A native tooltip rather than Ring UI's: the widget is one row tall, and anything it
+            draws below the number is cut off at the edge of the frame. */}
+        <span className="score" title={rated ? breakdown(state) : 'Nobody has voted on this article yet'}>
+          {state.score}
         </span>
-      )}
-      <Button
-        ghost
-        className="arrow"
-        icon={caretIcon}
-        active={state.myVote === -1}
-        disabled={!state.canVote || busy}
-        title={hint(state, -1)}
-        aria-label={hint(state, -1)}
-        onClick={() => cast(-1)}
-      />
+        <Button
+          ghost
+          className="arrow"
+          icon={arrowDownIcon}
+          aria-pressed={state.myVote === -1}
+          disabled={!state.canVote || busy}
+          title={hint(state, -1)}
+          aria-label={hint(state, -1)}
+          onClick={() => cast(-1)}
+        />
+      </div>
     </div>
   );
 };
